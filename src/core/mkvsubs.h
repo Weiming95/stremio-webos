@@ -18,6 +18,7 @@ typedef struct { int n, num; char lang[16], name[128], codec[32]; int channels, 
 
 MkvSession *mkv_open(const char *url, double startPos, int p2p);
 MkvSession *mkv_open_keys(const char *url); /* another copy of a film: its keyframe index and video track only (seek previews from it) */
+MkvSession *mkv_open_tracks(const char *url); /* the file's list of tracks alone: listed, then nothing more is read */
 void mkv_close(MkvSession *s);                       /* the thread stops and frees itself */
 int  mkv_state(MkvSession *s);
 const char *mkv_error(MkvSession *s);

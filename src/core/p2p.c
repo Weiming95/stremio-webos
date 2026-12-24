@@ -420,7 +420,10 @@ static void remote_pump(void) {
   double t = now_s();
   if (RM.on && RM.stage == 2 && t >= RM.nextAt) { RM.nextAt = t + 30; remote_ask_stats(); } /* (asked again once the answer comes: nextAt set there) */
   if (!RM.on && RM.playing[0] && t >= RM.statsAt) { RM.statsAt = t + 2; char u[400]; snprintf(u, sizeof u, "%s/%s/stats.json", RM.srv, RM.playing); net_get_timeout(u, 4000, on_remote_live, NULL); } }
-void p2p_resolve(const char *url, P2pCb cb, void *ud) {
+static unsigned resGen;
+unsigned p2p_gen(void) { return resGen; }
+int p2p_idle(void) { return !R.on && !A.ih[0] && !RM.on && !RM.playing[0]; }
+void p2p_resolve(const char *url, P2pCb cb, void *ud) { resGen++;
   { char ni[41] = ""; int k = 0; const char *u = url + 6; while (k < 40 && isxdigit((unsigned char)u[k])) { ni[k] = (char)tolower((unsigned char)u[k]); k++; } ni[k] = 0;
     if (keepIh[0]) { if (!strcmp(keepIh, ni)) fprintf(stderr, "[p2p] the same torrent as before: it goes on as it is\n"); else keep_drop(); keepIh[0] = 0; } }
   memset(&R, 0, sizeof R); R.cb = cb; R.ud = ud; R.t0 = now_s();
