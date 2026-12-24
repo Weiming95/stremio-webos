@@ -124,7 +124,7 @@ typedef struct { double s, e; char *t; int an; float x, y; uint32_t color; unsig
 typedef struct { Track *tr; Line *l; int *pidx; long long *skey; int n, cap; AssHdr *hdr; int state; int total, done; int scan; char **raw; unsigned *rser, nser; int rawOn; } TState; /* raw / rser: the events as the file has them, with the order they came in (rawOn: a SubStation track, from its first line; the styled renderer takes them) */ /* state: 0 pending 1 harvesting 2 complete */
 
 struct MkvSession {
-  char *url, *keyUrl; int p2p, mp4, keysOnly; pthread_t th; pthread_mutex_t mu; pthread_cond_t cv; int dead, refs;
+  char *url, *keyUrl; int p2p, mp4, keysOnly, tracksOnly; pthread_t th; pthread_mutex_t mu; pthread_cond_t cv; int dead, refs;
   int state; char err[32];
   double pos, posAt, buffered; double jumpAt; int moving;
   int sel, wantN, listed;
@@ -854,8 +854,9 @@ static void *session_main(void *arg) { plat_thread_background(5);
   static const double retry[] = { 0.5, 1.5, 3, 5 };
   s->net = net_range_new(); if (!s->net) { fallback(s, "net"); goto out; }
   for (int a = 0;; a++) { e = probe(s); if (s->dead) goto out; if (e > 0 && net_err(e) && a < 4) { wait_for(s, retry[a]); continue; } break; } /* a network hiccup (debrid CDN, the engine still starting) is retried */
-  if (e == -1 && (mkvWantCues || s->keysOnly) && !s->dead) mp4_load(s); /* (an MP4: its keyframes for the seek previews; its subtitles stay the player's) */
+  if (e == -1 && (mkvWantCues || s->keysOnly) && !s->tracksOnly && !s->dead) mp4_load(s); /* (an MP4: its keyframes for the seek previews; its subtitles stay the player's) */
   if (e) { fallback(s, e == -1 ? "notmkv" : e == -2 ? "notracks" : errname(e)); goto out; }
+  if (s->tracksOnly) { lock(s); s->listed = 1; unlock(s); goto out; }
   int any = 0;
   lock(s);
   int local = !strncmp(s->url, "file://", 7) || s->keysOnly; /* (keysOnly: another copy of the film, read for its keyframes alone) */ /* (a file on the phone, a download: its index and chapters only; its subtitles stay the player's own, as before) */
@@ -1046,16 +1047,17 @@ void mkv_tap_feed(void *st, const unsigned char *p, long n) {
 }
 
 /* ---- the player's side ---- */
-static MkvSession *open_as(const char *url, double startPos, int p2p, int keysOnly) {
-  MkvSession *s = calloc(1, sizeof *s); if (!s) return NULL; s->keysOnly = keysOnly;
+static MkvSession *open_as(const char *url, double startPos, int p2p, int keysOnly, int tracksOnly) {
+  MkvSession *s = calloc(1, sizeof *s); if (!s) return NULL; s->keysOnly = keysOnly; s->tracksOnly = tracksOnly;
   s->url = strdup(url); s->p2p = p2p; s->pos = startPos > 0 ? startPos : 0; s->posAt = mono(); s->buffered = -1; s->sel = -1; s->wantN = -1; s->refs = 2;
   pthread_mutex_init(&s->mu, NULL); pthread_cond_init(&s->cv, NULL);
   if (pthread_create(&s->th, NULL, session_main, s)) { s->refs = 1; s->state = MKV_FALLBACK; snprintf(s->err, sizeof s->err, "thread"); return s; }
   pthread_detach(s->th);
   return s;
 }
-MkvSession *mkv_open(const char *url, double startPos, int p2p) { return open_as(url, startPos, p2p, 0); }
-MkvSession *mkv_open_keys(const char *url) { return open_as(url, 0, 0, 1); } /* (its keyframe index and video track alone: no subtitle lines read) */
+MkvSession *mkv_open(const char *url, double startPos, int p2p) { return open_as(url, startPos, p2p, 0, 0); }
+MkvSession *mkv_open_keys(const char *url) { return open_as(url, 0, 0, 1, 0); } /* (its keyframe index and video track alone: no subtitle lines read) */
+MkvSession *mkv_open_tracks(const char *url) { return open_as(url, 0, 0, 0, 1); }
 void mkv_close(MkvSession *s) {
   if (!s) return;
   lock(s); s->dead = 1; pthread_cond_signal(&s->cv); int last = --s->refs == 0; unlock(s);

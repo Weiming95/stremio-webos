@@ -20,6 +20,7 @@
 #include <string.h>
 #include "core/hit.h"
 #include "core/stremio.h"
+#include "core/subpeek.h"
 #include "core/json.h"
 
 #define MAXG 24
@@ -46,6 +47,7 @@ static struct {
   const Stream *seen[MAXITEMS]; int nseen; char bestSum[192], resumeSum[192]; int bestShown;
   /* the tabs: the focus highlight and the current tab's underline glide from tab to tab (in the row's own x) */
   FPill chipPill; QT ulX, ulW; int ulOn;
+  Tween subHintA; /* what Right does on a row (its subtitles checked), at the heading's far side */
   Tween phA, msgA, spA; /* the waiting rows, the "none" words and the spinner fade in and out (never pop) */
   int pend, asked; Tween leftA; char left[96], leftOld[96]; double leftAt; /* the addons still to answer: said beside the spinner once a wait is noticed ("2 add-ons left"), a new count fading in over the last */
   /* the best pick: where the focus came to rest (its hint after 3 s), OK held on it, its details panel */
@@ -126,11 +128,11 @@ void streams_over_frame(float dt) { if (!overP) return; tick(dt); float a = S.cl
   const float k = 0.88f; gfx_scale_push(k, k, app_rtl() ? 0 : SB_W, SB_H / 2); draw(); gfx_scale_pop(); } /* (a little smaller, against its edge) */
 int streams_over_key(int k) { return key(k); }
 void streams_close(int instant) {
-  if (!S.open && !instant) return; S.open = 0; if (app_overlay == &sheet) app_overlay = sUnder; sUnder = NULL; S.info = 0; S.holding = 0; tween_set(&S.infoK, 0);
+  if (!S.open && !instant) return; subpeek_stop(); S.laid = 0; S.open = 0; if (app_overlay == &sheet) app_overlay = sUnder; sUnder = NULL; S.info = 0; S.holding = 0; tween_set(&S.infoK, 0);
   if (instant) { S.closing = 0; tween_set(&S.op, 0); return; }
   S.closing = 1; app_occluder_drop(); tween_set(&S.out, S.op.v); tween_to(&S.out, 0, 0.18f, EASE_IN_OUT); tween_to(&S.x, 32, 0.2f, EASE_CSS_EASEOUT);
 }
-static void play(int i) { const Stream *s = S.items[i]; fpill_press(&S.pill);
+static void play(int i) { const Stream *s = S.items[i]; fpill_press(&S.pill); subpeek_play(s); S.laid = 0; /* (the film has the connection, and the torrent if it is this one's) */
   if (overP && player_open()) { streams_close(0); hub_close(); player_zap_begin(); player_quiet_next(); } /* (over the picture: the switch fades through black as the channel keys do) */
   app_play(s, S.type, S.id, S.vid, 0); }
 /* the best pick's details: the row grows into a panel that hugs the stream's own words (every line as the addon wrote
@@ -189,7 +191,7 @@ static int key(int k) {
     return 1; }
   if (k == K_DOWN) { if (S.idx < S.n - 1) S.idx++; else nudge_start(&S.nudge, k); }
   else if (k == K_UP) { if (S.idx > 0) S.idx--; else if (S.nchips > 1) S.zone = 1; else if (is_ep_list()) { S.zone = 2; sound_focus(); } else nudge_start(&S.nudge, k); }
-  else if (k == K_RIGHT) nudge_start(&S.nudge, k);
+  else if (k == K_RIGHT) { if (!overP && S.idx < S.n && !(S.items[S.idx]->p2p && player_open()) && subpeek_start(S.items[S.idx])) S.laid = 0; else nudge_start(&S.nudge, k); } /* the file's subtitles, before it plays */
   else if (k == K_OK) { if (S.idx < S.n && S.kind[S.idx] != R_PLAIN) { S.holding = 1; S.swelled = 0; S.holdAt = app_now(); } /* a tap plays it, held: its details */
     else if (S.idx < S.n) play(S.idx); }
   else if (k == K_LEFT || k == K_BACK) streams_close(0);
@@ -213,6 +215,8 @@ static const char *row_desc(int i) {
 #define NM_LH 35.0f   /* 27px at 1.3 */
 #define DS_PX 26
 #define DS_LH 37.0f   /* 26px at 1.42 */
+#define SUB_GAP 6.0f  /* the subtitles' line under a row's words */
+#define SUB_MAX 4
 #define ICO 26.0f     /* the play mark before the best and resume names, and its room */
 static float head_h(void) { return 26 + text_line_height(24) + 10; }
 static void layout(void) {
@@ -221,11 +225,14 @@ static void layout(void) {
     S.headY[i] = -1; if (S.filter < 0 && S.kind[i] == R_PLAIN && g != lastG) { S.headY[i] = y; y += head_h(); } if (S.kind[i] == R_PLAIN) lastG = g;
     char *nm = S.nm[i]; row_name(i, nm, sizeof S.nm[i]); const char *ds = row_desc(i); int ico = S.kind[i] != R_PLAIN;
     int nl = text_wrap_count(nm, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, 0.2f), dl = ds[0] ? text_wrap_count(ds, LW - 48, DS_MAX, DS_PX, 400, 0) : 0;
-    S.itemY[i] = y; S.itemH[i] = 18 + nl * NM_LH + 8 + dl * DS_LH + 20; y += S.itemH[i] + 8; }
+    const char *sl; subpeek_line(S.items[i], &sl); float sh = sl[0] ? SUB_GAP + text_wrap_count(sl, LW - 48, SUB_MAX, DS_PX, 600, 0) * DS_LH : 0;
+    S.itemY[i] = y; S.itemH[i] = 18 + nl * NM_LH + 8 + dl * DS_LH + sh + 20; y += S.itemH[i] + 8; }
 }
 static void tick(float dt) {
   tween_tick(&S.x, dt > 0.034f ? 0.034f : dt); tween_tick(&S.op, dt > 0.034f ? 0.034f : dt); tween_tick(&S.out, dt); if (S.closing && !S.out.on && S.out.v <= 0) S.closing = 0;
   nudge_tick(&S.nudge, dt); qt_tick(&S.chipsX, dt); qt_tick(&S.listY, dt); fpill_tick(&S.pill, dt); sglass_tick(&S.glass, dt);
+  { const Stream *fs = S.open && S.idx < S.n ? S.items[S.idx] : NULL; const char *sl; if (subpeek_tick(fs)) S.laid = 0;
+    int st = fs ? subpeek_line(fs, &sl) : SUBPEEK_NONE; tween_to(&S.subHintA, fs && S.zone == 0 && !overP && subpeek_can(fs) && st != SUBPEEK_KNOWN && st != SUBPEEK_BUSY ? 1 : 0, 0.22f, EASE_IN_OUT); tween_tick(&S.subHintA, dt); }
   layout(); float y = S.idx > 0 && S.idx - 1 < S.n ? S.itemY[S.idx - 1] : 0; /* the card above the focus stays fully visible */
   qt_to(&S.listY, -y, 0.24f);
   if (S.zone == 0 && S.idx < S.n) fpill_to(&S.pill, 0, S.itemY[S.idx], LW, S.itemH[S.idx], GLIDE_DUR); else fpill_hide(&S.pill);
@@ -331,6 +338,7 @@ static void draw(void) {
     float tx = rtl ? lx - hw - 14 - 20 - 12 : lx + hw + 14 + 20 + 12, ty = y + 15 + 1 - text_line_height(20) / 2.0f, ke = (float)((app_now() - S.leftAt) / 0.28); if (ke > 1) ke = 1; ke = ease_apply(EASE_CSS_EASE, ke);
     gfx_opacity_push(S.leftA.v); if (ke < 1 && S.leftOld[0]) { gfx_opacity_push(1 - ke); text_draw(S.leftOld, tx, ty - 6 * ke, 20, 500, WHITE_A(150), 0.1f, 0, al); gfx_opacity_pop(); }
     gfx_opacity_push(ke); text_draw(S.left, tx, ty + 6 * (1 - ke), 20, 500, WHITE_A(150), 0.1f, 0, al); gfx_opacity_pop(); gfx_opacity_pop(); }
+  if (S.subHintA.v > 0.001f) key_hint(rtl ? x0 : x0 + LW, y + 15, rtl ? K_LEFT : K_RIGHT, T("Check subtitles"), WHITE_A((int)(184 * S.subHintA.v)), !rtl);
   y += 30 + 6; text_draw(S.title, lx, y + (44 - text_line_height(36)) / 2, 36, 700, WHITE_A(255), -0.4f, LW, al); y += 44;
   if (S.ep[0]) { y += 4; float ew = text_draw(S.ep, lx, y, 24, 500, WHITE_A(199), 0, LW - 300, al);
     if (is_ep_list()) { Item it = ep_item(); int on = lib_is_marked_watched(&it), f = S.zone == 2; const char *lb = T(on ? "Watched" : "Mark as watched"); /* its Watched pill */
@@ -369,7 +377,9 @@ static void draw(void) {
     float tx = rtl ? lx - 24 + nx : x0 + 24 + nx, ty = iy + 18 + ny; uint32_t nc = f ? ACC_FG : ACC3;
     if (ico) { icon_draw("play", rtl ? tx - ICO : tx, ty + (NM_LH - ICO) / 2 + 1, ICO, nc); tx += rtl ? -(ICO + 10) : ICO + 10; }
     int nl = text_draw_wrapped(nm, tx, ty + (NM_LH - text_line_height(NM_PX)) / 2, LW - 48 - (ico ? ICO + 10 : 0), 2, NM_PX, 600, nc, 0.2f, al, NM_LH); ty += nl * NM_LH + 8;
-    if (ds[0]) text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
+    if (ds[0]) ty += DS_LH * text_draw_wrapped(ds, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, DS_MAX, DS_PX, 400, f ? ACC_FG : WHITE_A(204), 0, al, DS_LH);
+    const char *sl; int st = subpeek_line(S.items[i], &sl);
+    if (sl[0]) text_draw_wrapped(sl, rtl ? lx - 24 + nx : x0 + 24 + nx, ty + SUB_GAP + (DS_LH - text_line_height(DS_PX)) / 2, LW - 48, SUB_MAX, DS_PX, 600, f ? ACC_FG : st == SUBPEEK_KNOWN ? ACC3 : WHITE_A(150), 0, al, DS_LH);
     if (S.kind[i] != R_PLAIN && f) { float ha = (float)((now - S.restAt - 3) / 0.4); ha = ha < 0 ? 0 : ha > 1 ? 1 : ha; /* resting on it 3 s: how to see all of it, faint */
       if (S.holding || S.info) ha = 0;
       if (ha > 0) key_hint(rtl ? x0 + 24 + nx : x0 + LW - 24 + nx, iy + 18 + ny + NM_LH / 2, K_OK, T("Hold for details"), col_alpha(ACC_FG, 0.8f * ha), !rtl); /* the remote's OK, then what holding it does */

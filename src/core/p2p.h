@@ -10,6 +10,8 @@ void p2p_server_init(void);                     /* once: the phone page's Save r
 unsigned p2p_server_gen(void);                  /* changes when the address is set or cleared from the phone */
 int  p2p_server_set(void);                      /* Settings > Playback > Torrent server set (this device only): torrents download there */
 void p2p_resolve(const char *p2pUrl, P2pCb cb, void *ud); /* p2p://<infohash>/<fileIdx>?tr=... ; one at a time (a new one replaces it) */
+int  p2p_idle(void);                            /* no torrent resolving or playing: one may be opened without taking another's place */
+unsigned p2p_gen(void);                         /* changes with every p2p_resolve: whose torrent the active one is */
 void p2p_cancel(void);                          /* Back while it resolves */
 const char *p2p_status(void);                   /* the line for the player's art while resolving ("" while it is quick) */
 const char *p2p_wait_reason(int waiting);       /* while the player waits (1): "" until it is slow (~7 s at the start, 3 s mid-film), then one short reason; 0 resets */

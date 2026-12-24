@@ -47,6 +47,7 @@ int  best_on(void);                    /* the setting */
 /* ---- the score (pure: no state, unit-testable) ---- */
 typedef struct { const Stream *s; double sc, need, cap; int mute, nodec; char sum[192]; } BestRate;   /* mute: its text names only DTS / TrueHD and this TV can't decode it (converted: a soft preference); nodec: its picture won't decode here (AV1 without the decoder): left out while anything else can play */
 /* 0 = the stream is left out (a cam, an uncached debrid file, a thin swarm, above the panel) */
+int  best_uncached(const Stream *s); /* a debrid file its addon says is not in the cloud yet */
 int  best_rate(const Stream *s, const TvCaps *c, double mbps, double durMin, BestRate *out);
 /* the pick among n streams: the panel's own resolution first, then lower ones, each only among streams the line
    carries, and in each the ones whose sound plays here before the DTS / TrueHD-only ones; NULL when nothing is left. c NULL = the kept caps (or a 1080p panel), mbps < 0 = the measured speed */
