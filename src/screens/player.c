@@ -1438,7 +1438,7 @@ static int in_seg(int has, double s, double e, double t, double tail) { return h
 static void paint_prompt(void) { if (P.prompt.k) P.shown = P.prompt; }
 static void go_next(void);
 static void next_auto(void);
-static void dismiss_prompt(void) { if (P.prompt.k) P.dismissed[P.prompt.k] = 1; P.prompt.k = 0; if (P.mode == 3) P.mode = 0; paint_prompt(); }
+static void dismiss_prompt(void) { if (P.prompt.k) P.dismissed[P.prompt.k] = 1; P.prompt.k = 0; if (P.mode == 3) { P.mode = P.osd ? 1 : 0; if (P.osd) arm_hide(); } paint_prompt(); } /* (the controls up: the keys back to them, and they hide by themselves as ever) */
 /* ---- at the credits, as the phone asks it (Netflix's way): the title's mark in a glass capsule over the credits'
    buttons, Not for me, Like, Love; only while the title has none. Up from the buttons reaches it, Left / Right along
    it, OK marks: the others shrink away, the one picked glides to the capsule's start with a bounce, its colour fills it
@@ -1462,8 +1462,9 @@ static void prompt_go(int i) {
 static void check_prompt(void) {
   double d = dur(); if (d <= 0 || P.seekT >= 0) return; double t = video_time(); int want = 0, big = 0;
   int skipOn = strcmp(skip_mode(), "off") != 0; /* Off: no intro / recap button at all (the next episode's card stays) */
-  if (skipOn && in_seg(P.intro.has, P.intro.s, P.intro.e, t, 2) && !P.dismissed[1]) want = 1;
-  else if (skipOn && in_seg(P.recap.has, P.recap.s, P.recap.e, t, 2) && !P.dismissed[2]) want = 2;
+  int inI = skipOn && in_seg(P.intro.has, P.intro.s, P.intro.e, t, 2) && !P.dismissed[1], inR = skipOn && in_seg(P.recap.has, P.recap.s, P.recap.e, t, 2) && !P.dismissed[2];
+  if (inI && inR) want = P.prompt.k == 1 || P.prompt.k == 2 ? P.prompt.k : P.recap.s <= P.intro.s ? 2 : 1; /* (the two over each other: the one up stays until it is answered or over, then the other; each closed on its own) */
+  else if (inI) want = 1; else if (inR) want = 2;
   else if (!P.dismissed[3] && (P.next.has || P.coll.has || P.sim) && !wrong_file()) { int credits = P.outro.has ? t >= P.outro.s : (d > 600 && d - t <= 90 && d - t > 2); if (credits) { want = 3; big = 1; } }
   if (want == P.prompt.k) return;
   P.prompt.k = want; P.prompt.big = big; P.prompt.autoN = 0; P.prompt.nbtn = 0; P.prompt.nmk = 0;
@@ -2040,9 +2041,8 @@ static void back(void) {
   if (P.mode == 6) { if (!hub_back()) { hub_close(); P.mode = 0; } return; }
   if (P.adopt && adoptFull && !P.osd && !P.failed && lpk_can_return(P.id) && (P.mode == 0 || P.mode == 1)) { hide_osd(); if (lpk_take_back(P.id)) { fprintf(stderr, "[player] back to All channels, the channel playing on behind it\n"); keepVideo = 1; adoptFull = 0; finish_close(); } else close_player(0, 0); return; } /* taken full screen from behind All channels: back there, playing on */
   if (P.adopt && !P.osd && !P.failed && shrinkAt <= 0 && (P.live || growPending || growAt > 0) && lpk_can_return(P.id) && (P.mode == 0 || P.mode == 1)) { hide_osd(); grow_reverse(); return; } /* grown from its preview: back into the box, playing on */ /* the hub: from the channels up to the catalogs, then away */
-  if (P.prompt.k && P.prompt.autoN) { P.prompt.autoN = 0; paint_prompt(); return; } /* a countdown running (skip, next episode): Back stops it, the controls up or not; the prompt stays */
-  if (P.mode == 3) { dismiss_prompt(); return; }
   if (P.seekT >= 0) { cancel_seek(); return; }
+  if (P.prompt.k) { dismiss_prompt(); return; } /* a prompt up (skip, the next episode, the credits), the keys on it or not: Back closes it and its countdown, before the controls and the video */
   if (P.osd) { if (paused()) P.pausedShown = 1; hide_osd(); return; } /* the controls up, playing or paused: Back takes them away first (just paused: they don't come back by themselves) */
   close_player(0, 0);
 }
@@ -2647,7 +2647,7 @@ static void css(void) {
   else { mo_to(&P.ttlA, 0, .2f, C_EASE, 0); mo_to(&P.ttlX, -30, .2f, C_EASE, 0); mo_to(&P.ttlY, 0, .2f, C_EASE, 0); }
   if (osd) { mo_to(&P.barA, tr ? 0 : 1, .36f, C_EASE, .06f); mo_to(&P.barY, tr ? 10 : 0, .36f, C_OUT, .06f); mo_to(&P.btnA, 1, .36f, C_EASE, .12f); mo_to(&P.btnY, 0, .36f, C_OUT, .12f); }
   else { float bd = stripQuick ? .12f : seekK.v > 0.02f ? .45f : .2f; mo_to(&P.barA, skm ? 1 : 0, bd, C_EASE, 0); mo_to(&P.barY, skm ? 0 : 18, bd, C_EASE, 0); mo_to(&P.btnA, 0, .2f, C_EASE, 0); mo_to(&P.btnY, 24, .2f, C_EASE, 0); }
-  if (ss) mo_to(&P.topR, 0, 1, C_EASE, 0); else { mo_to(&P.topR, osd ? 1 : 0, .3f, C_EASE, 0); mo_to(&P.topY, osd ? 0 : -12, .3f, C_EASE, 0); }
+  if (ss) mo_to(&P.topR, 0, 1, C_EASE, 0); else { int tR = osd && !(mk_want() && P.next.has && ui_next_size() < 0.5f); /* (the large card's marks reach the clock's place: it makes way) */ mo_to(&P.topR, tR ? 1 : 0, .3f, C_EASE, 0); mo_to(&P.topY, osd ? 0 : -12, .3f, C_EASE, 0); }
   if (ss) { mo_to(&P.dim, 0, 1, C_EASE, 0); mo_to(&P.dimT, 0, 1, C_EASE, 0); }
   else { mo_to(&P.dim, osd || pzS ? 1 : skm ? .6f : 0, .3f, C_EASE, 0); mo_to(&P.dimT, osd || pzS ? 1 : 0, .3f, C_EASE, 0); }
   mo_to(&P.vig, pzS ? 1 : 0, .9f, C_EASE, 0); mo_to(&P.pzA, pz ? 1 : 0, .3f, C_EASE, 0);
@@ -3337,8 +3337,8 @@ static void draw_osd(void) {
   /* the prompts: the skip pill, the credits buttons (and the marks, on a film's or a season's end), the next-up card */
   PG.prompt = 0; const PPrompt *pr = P.prompt.k ? &P.prompt : &P.shown;
   if (P.prA.v > 0.001f && pr->k) { float a = P.prA.v; gfx_opacity_push(a); gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 3), P.prY.v); float pb = P.prB.v, rm = 72 + 40 * fminf(1, fmaxf(0, (440 - pb) / 336)); /* off the edges: further in alone, in line with the buttons when they show */ PG.prompt = a > 0.5f && P.prompt.k; PG.card = 0; PG.npr = 0; PG.nmk = 0;
-    if (pr->k == 3 && (P.next.has || P.coll.has)) { int nxC = !P.next.has; const char *nxOv = nxC ? "" : P.next.ov, *nxSe = nxC ? P.coll.part : P.next.se, *nxTi = nxC ? P.coll.name : P.next.title, *nxTh = nxC ? P.coll.bg : P.next.thumb, *nxLab = nxC ? T("Next in the collection") : T("Next episode"), *nxKey = nxC ? T("Next film") : T("Next episode"); /* (a film in a collection: the next one) */ int cmp = !strcmp(store_get("nextCard", "large"), "compact"); /* Settings > Playback: a smaller card, without the episode's summary */
-      const char *th = nxTh[0] ? nxTh : P.bg; NextCardSpec nc = { nxLab, nxKey, nxSe, nxTi, nxOv, th, cmp ? 1.f : 0.f, -1, 0 };
+    if (pr->k == 3 && (P.next.has || P.coll.has)) { int nxC = !P.next.has; const char *nxOv = nxC ? "" : P.next.ov, *nxSe = nxC ? P.coll.part : P.next.se, *nxTi = nxC ? P.coll.name : P.next.title, *nxTh = nxC ? P.coll.bg : P.next.thumb, *nxLab = nxC ? T("Next in the collection") : T("Next episode"), *nxKey = nxC ? T("Next film") : T("Next episode"); /* (a film in a collection: the next one) */ /* (its size: Player Studio) */
+      const char *th = nxTh[0] ? nxTh : P.bg; NextCardSpec nc = { nxLab, nxKey, nxSe, nxTi, nxOv, th, ui_next_size(), -1, 0 };
       if (pr->autoN) { nc.autoK = fill_ease((now_() - pr->t0) / 10); nc.autoLeft = (int)(10 - (now_() - pr->t0) + 0.999); } /* (counting down to it: the bar under its picture, the seconds beside its name) */
       float cx, cy, cw, ch; ui_next_card(W - rm, H - pb, 1, &nc, &cx, &cy, &cw, &ch); /* ui/prompts.c: the same drawing Settings shows small */
       PG.card = 1; PG.prX[0] = cx; PG.prY[0] = cy; PG.prW[0] = cw; PG.prH[0] = ch;
@@ -3361,7 +3361,7 @@ static void credits_pill(float x, float y, float w, const char *lb, const char *
   float h = ui_pill_height(1), r = h / 2, pt = (float)((now_() - prPressAt) / 0.18), pk = prPressI == i && pt >= 0 && pt < 1 ? sinf(pt * 3.14159f) : 0, sc = 1 - 0.05f * pk; static Tween fk[5]; int j = i < 5 ? i : 4;
   tween_to(&fk[j], f ? 1 : 0, 0.2f, EASE_CSS_EASE); tween_tick(&fk[j], app_dt()); float k = fk[j].v;
   gfx_scale_push(sc, sc, x + w / 2, y + h / 2);
-  lglass_shell(x, y, w, h, r, RGBA(18, 16, 28, 200), 1);
+  ui_prompt_glass(x, y, w, h, r, 200);
   if (k > 0.003f) { gfx_shadow(x, y + 6, w, h, r, 24, BLACK_A((int)(120 * k))); gfx_rrect(x, y, w, h, r, WHITE_A((int)(242 * k))); }
   if (fill > 0) { gfx_clip_push(x, y, w * fill, h); gfx_rrect(x, y, w, h, r, col_alpha(ACC2 | 0xff000000u, 0.35f)); gfx_clip_pop(); } /* (it fills up: then it plays) */
   uint32_t tc = col_mix(WHITE_A(240), RGB(14, 12, 20), k); float tx = x + 33;
@@ -3378,7 +3378,7 @@ static void marks_capsule(float right, float bottom) {
   const char *word = MK.mark == TASTE_LOVE ? T("Loved") : MK.mark == TASTE_LIKE ? T("Liked") : taste_mark_name(TASTE_NO);
   float c = pi >= 0 ? clampf((t - 0.12f) / 0.38f, 0, 1) : 0, ce = c * c * (3 - 2 * c); /* (the closing, eased) */
   float wFull = 2 * pad + 3 * d + 2 * gap, ww = pi >= 0 ? text_width(word, 26, 700, 0) : 0, wSmall = pad + d + 16 + ww + 30, w = wFull + (wSmall - wFull) * ce, x = right - w;
-  gfx_opacity_push(a); lglass_shell(x, y, w, h, h / 2, RGBA(18, 16, 28, 200), 1); gfx_ring(x, y, w, h, h / 2, 1.5f, WHITE_A(40));
+  gfx_opacity_push(a); ui_prompt_glass(x, y, w, h, h / 2, 200); gfx_ring(x, y, w, h, h / 2, 1.5f, WHITE_A(40));
   gfx_clip_push(x, y, w, h);
   for (int k = 0; k < 3; k++) { float cx0 = right - wFull + pad + k * (d + gap) + d / 2, cy = y + h / 2, cx = cx0, sc = 1, al = 1; uint32_t mc = mk_col(CMK[k]);
     tween_to(&MK.fk[k], MK.focus && pi < 0 && MK.sel == k ? 1 : 0, 0.18f, EASE_CSS_EASE); tween_tick(&MK.fk[k], app_dt()); float fk = MK.fk[k].v; /* (focused: solid white, its icon dark, a touch larger) */

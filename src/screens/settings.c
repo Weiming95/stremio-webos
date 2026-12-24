@@ -92,10 +92,11 @@ static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
-static const Opt NC[] = { { "large", "Large" }, { "compact", "Compact" } }, BR[] = { { "100", "100%" }, { "80", "80%" }, { "60", "60%" }, { "40", "40%" } };
+static const Opt PGL[] = { { "solid", "Solid" }, { "light", "Light glass" }, { "medium", "Medium glass" }, { "clear", "Clear glass" } }; /* (the player's prompts: how much of the picture shows through them) */
+static const Opt NC[] = { { "large", "Large" }, { "compact", "Compact" }, { "mini", "Mini" } }, BR[] = { { "100", "100%" }, { "80", "80%" }, { "60", "60%" }, { "40", "40%" } };
 /* the player's choices for one of its keys, as Settings lists them, and its default (the Player studio reads them here) */
 int settings_player_choices(const char *k, const char **v, const char **lb, int max, const char **def) {
-  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = { { "seekStep", SEEK, 5, "10" }, { "aspectMode", ASPECT, 3, "fit" }, { "skipIntro", SKIPO, 3, "auto" }, { "nextCard", NC, 2, "large" },
+  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = { { "seekStep", SEEK, 5, "10" }, { "aspectMode", ASPECT, 3, "fit" }, { "skipIntro", SKIPO, 3, "auto" }, { "nextCard", NC, 3, "large" }, { "popupGlass", PGL, 4, "medium" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" }, { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsAssStyle", ASSO, 2, "styled" }, { "seekPreviews", OO, 2, "true" }, { "showChapters", OO, 2, "true" }, { "seekPreviewsWait", PWO, 7, "80" } };
   for (size_t i = 0; i < sizeof PL / sizeof PL[0]; i++) if (!strcmp(PL[i].k, k)) { int n = PL[i].n < max ? PL[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = PL[i].o[j].v; if (lb) lb[j] = PL[i].o[j].lb; } if (def) *def = PL[i].d; return n; }
   if (def) *def = ""; return 0; }
@@ -275,7 +276,7 @@ static void caps_known(const TvCaps *c, void *ud) { (void)c; (void)ud; play_layo
 static void build(void) {
   set_s(&playBase[0], "seekStep", "Seek step", "How far Left / Right jumps in the player", SEEK, 5, "10");
   set_s(&playBase[1], "bingeWatch", "Auto-play next episode", "When an episode ends, the next one starts", OO, 2, "true");
-  { set_s(&playBase[12], "nextCard", "Next episode card", "Compact: a smaller picture and no summary, more of the film shows", NC, 2, "large"); }
+  { set_s(&playBase[12], "nextCard", "Next episode card", "Compact: a smaller picture and no summary, more of the film shows", NC, 3, "large"); }
   { static const Opt TC[] = { { "auto", "Automatic" }, { "tcp", "TCP only" } }; set_s(&playBase[13], "p2pTcpOnly", "Torrent connections", "TCP only can help on mobile (4G / 5G) routers; a torrent may find fewer peers", TC, 2, "auto"); }
   set_s(&playBase[9], "showChapters", "Chapters", "", OO, 2, "true");
   prev_available(); /* (its library looked at in the background now, so the row is there when Settings opens) */
@@ -693,7 +694,7 @@ static void pv_corner(const char *file, float x, float y, float w, float h, floa
 static void pv_frame_edge(float x, float y, float w, float h) { gfx_rrect_v(x, y + h * 0.45f, w, h * 0.55f, PVR_R, BLACK_A(0), BLACK_A(110)); gfx_ring(x, y, w, h, PVR_R, 1, WHITE_A(46)); } /* the lower part a touch darker, as under the player's prompts; a hairline edge */
 /* the card's size: its own glide from one to the other when the value changes */
 static float pv_compact(void) {
-  static float from, to = -1; static double at; float want = !strcmp(store_get("nextCard", "large"), "compact");
+  static float from, to = -1; static double at; float want = ui_next_size();
   float e = pv_ease((app_now() - at) / 0.42), cur = to < 0 ? want : from + (to - from) * e;
   if (to < 0) { from = to = want; at = -10; } else if (want != to) { from = cur; to = want; at = app_now(); e = 0; cur = from; }
   return cur; }
