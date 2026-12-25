@@ -55,21 +55,18 @@ static float gtext(const char *t, float x, float y, int px, int wt, uint32_t c, 
 float ui_next_size(void) { const char *v = store_get("nextCard", "large"); return !strcmp(v, "mini") ? 2 : !strcmp(v, "compact") ? 1 : 0; }
 void ui_next_card(float right, float bottom, float s, const NextCardSpec *c, float *ox, float *oy, float *ow, float *oh) {
   float k = c->compact < 0 ? 0 : c->compact > 1 ? 1 : c->compact, big = 1 - k, m = c->compact <= 1 ? 0 : c->compact > 2 ? 1 : c->compact - 1; /* (m: the mini card, the picture folded away) */
-  float cw = (540 + (420 - 540) * k) * s, cx = right - cw, picH = (286 + (218 - 286) * k) * s, artH = picH * (1 - m), barH = c->autoK >= 0 ? 6 * s * m : 0, gap = (18 - (c->autoK >= 0 ? 4 : 14) * m) * s, lh2 = text_line_height(PX(21, s));
+  float cw = (540 + (420 - 540) * k) * s, cx = right - cw, picH = (286 + (218 - 286) * k) * s, artH = picH * (1 - m), gap = (18 - 14 * m) * s, lh2 = text_line_height(PX(21, s));
   static Memo ovW; float ovn = c->ov && c->ov[0] && big > 0 ? memo_wrap(&ovW, c->ov, cw - 44 * s, 2, PX(24, s), 400, 0) : 0;
   float ovH = ovn ? (6 + ovn * 33) * s * big : 0; /* (the summary: the large card's alone; its room closes as the card becomes the compact one) */
-  float ch = 16 * s + artH + barH + gap + lh2 + 6 * s + text_line_height(PX(30, s)) + ovH + 18 * s + 36 * s + 18 * s, cy = bottom - ch;
+  float ch = 16 * s + artH + gap + lh2 + 6 * s + text_line_height(PX(30, s)) + ovH + 18 * s + 36 * s + 18 * s, cy = bottom - ch;
   if (ox) *ox = cx; if (oy) *oy = cy; if (ow) *ow = cw; if (oh) *oh = ch;
   ui_prompt_glass(cx, cy, cw, ch, 28 * s, 220); float g = ui_prompt_clear();
   if (g > 0) gfx_rrect_v(cx, cy, cw, ch, 28 * s, BLACK_A(0), BLACK_A((int)(84 * g))); /* (a soft shade, deeper towards the words) */
   uint32_t lc = col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.6f * g);
-  float ax = cx + 16 * s, ay = cy + 16 * s; 
+  float ax = cx + 16 * s, ay = cy + 16 * s;
   if (m < 1) { GLuint t = c->art && c->art[0] ? img_get_shaped(c->art, (int)(cw - 32 * s), (int)picH, 18 * s, 1) : 0; if (m > 0) { gfx_clip_push(ax, ay, cw - 32 * s, artH); gfx_opacity_push((1 - m) * (1 - m)); }
     ph_picture(t, ax, ay, cw - 32 * s, picH, 18 * s, WHITE_A(255)); if (m > 0) { gfx_opacity_pop(); gfx_clip_pop(); } }
-  if (c->autoK >= 0 && m > 0) { float bx = ax + 6 * s, bw = cw - 44 * s; gfx_opacity_push(m); gfx_rrect(bx, ay + artH, bw, 6 * s, 3 * s, WHITE_A(46)); if (c->autoK > 0) gfx_rrect(bx, ay + artH, fmaxf(6 * s, bw * c->autoK), 6 * s, 3 * s, ACC2); gfx_opacity_pop(); } /* (no picture: the countdown a line of its own) */
-  if (c->autoK >= 0 && m <= 0) { gfx_clip_push(ax, ay + artH - 6 * s, (cw - 32 * s) * c->autoK, 6 * s); gfx_rrect(ax, ay + artH - 24 * s, cw - 32 * s, 24 * s, 18 * s, ACC2); gfx_clip_pop(); } /* the countdown: a bar under the picture */
-  float y = ay + artH + barH + gap; float w = gtext(upper_of(c->label), ax + 6 * s, y, PX(21, s), 800, lc, 2.0f * s, 0, ALIGN_LEFT);
-  if (c->autoK >= 0) { char n[8]; snprintf(n, sizeof n, "%d", c->autoLeft < 0 ? 0 : c->autoLeft); char st[64]; snprintf(st, sizeof st, " · %s", T1("Starts in {n} s", "n", n)); gtext(st, ax + 6 * s + w + (PX(21, s) < TINY ? 4 * s : 0), y, PX(21, s), 600, WHITE_A(204), 0.4f * s, 0, ALIGN_LEFT); }
+  float y = ay + artH + gap; gtext(upper_of(c->label), ax + 6 * s, y, PX(21, s), 800, lc, 2.0f * s, 0, ALIGN_LEFT);
   y += lh2 + 6 * s;
   { float sw = gtext(c->se, ax + 6 * s, y, PX(30, s), 800, WHITE_A(255), -0.3f * s, 0, ALIGN_LEFT);
     if (c->title && c->title[0]) { static Memo mdW; float dw = memo_width(&mdW, "\xc2\xb7", PX(30, s), 800, 0); if (PX(30, s) >= TINY) text_draw("\xc2\xb7", ax + 6 * s + sw + 12 * s, y, PX(30, s), 800, WHITE_A(102), 0, 0, ALIGN_LEFT);
@@ -80,18 +77,16 @@ void ui_next_card(float right, float bottom, float s, const NextCardSpec *c, flo
     wwrapped(c->ov, ax + 6 * s, y + 6 * s + (33 * s - text_line_height(PX(24, s))) / 2, cw - 44 * s, 2, PX(24, s), 400, WHITE_A((int)(199 + 40 * g)), 33 * s);
     gfx_opacity_pop(); gfx_clip_pop(); y += ovH; }
   y += 18 * s; { float hx = ax + 6 * s, cy2 = y + 18 * s; hx += key_hint_s(hx, cy2, K_OK, c->key, WHITE_A(230), 0, s) + 28 * s;
-    key_hint_s(hx, cy2, K_BACK, k < 0.5f || hx + 48 * s + text_width(T("Watch credits"), PX(22, s), 600, 0) <= cx + cw - 16 * s ? T("Watch credits") : T("Close"), WHITE_A(230), 0, s); } /* (the compact card: Back's short word where the long ones don't fit) */
+    key_hint_s(hx, cy2, K_BACK, !c->over && (k < 0.5f || hx + 48 * s + text_width(T("Watch credits"), PX(22, s), 600, 0) <= cx + cw - 16 * s) ? T("Watch credits") : T("Close"), WHITE_A(230), 0, s); } /* (the compact card: Back's short word where the long ones don't fit) */
 }
 
 float ui_pill_height(float s) { return 74 * s; }
 float ui_pill_width(float s, const char *label, const char *icon) { static Memo pw[2]; static int t; Memo *m = &pw[t ^= 1]; if (!strcmp(pw[0].s, label) && pw[0].px == PX(26, s)) m = &pw[0]; else if (!strcmp(pw[1].s, label) && pw[1].px == PX(26, s)) m = &pw[1];
   return (2 + 64) * s + memo_width(m, label, PX(26, s), 700, 0) + (icon ? 42 * s : 0); }
-void ui_pill(float x, float y, float w, float s, const char *label, const char *icon, int lit, float fillK, float nextK) {
+void ui_pill(float x, float y, float w, float s, const char *label, const char *icon, int lit) {
   float h = 74 * s, r = 37 * s;
-  float g = ui_prompt_clear(), la = 1 - 0.3f * g; if (lit) { lglass_accent(x, y, w, h, r, la); if (g > 0) lglass_rim(x, y, w, h, r, 0, 0.6f * g, 1); } else ui_prompt_glass(x, y, w, h, r, 200); /* glass: lit in the accent when focused */
-  if (fillK > 0) { float fw = h + (w - h) * fillK; gfx_opacity_push(fminf(1, fillK * 6)); gfx_clip_push(x, y, fw, h); lglass_accent(x, y, w, h, r, la); gfx_clip_pop(); gfx_opacity_pop(); } /* counting down: a pill growing out of its left end, eased */
-  if (nextK > 0) { gfx_opacity_push(fminf(1, nextK * 6)); gfx_rrect(x, y, h + (w - h) * nextK, h, r, WHITE_A(71)); gfx_opacity_pop(); }
-  float tx = x + 33 * s; uint32_t col = lit ? ACC_FG : WHITE_A(255);
+  float g = ui_prompt_clear(), la = 1 - 0.66f * g; if (lit) { if (g > 0) gfx_rrect(x, y, w, h, r, RGBA(16, 14, 25, (int)(76 * g))); lglass_accent(x, y, w, h, r, la); if (g > 0) { gfx_ring(x, y, w, h, r, 2.5f * s, WHITE_A((int)(190 * g))); lglass_rim(x, y, w, h, r, 0, 0.8f * g, 1); } } /* (clearer glass: a tint of the accent, and a brighter edge to say it is the one) */ else ui_prompt_glass(x, y, w, h, r, 200); /* glass: lit in the accent when focused */
+  float tx = x + 33 * s; uint32_t col = lit ? col_mix(ACC_FG, 0xffffffffu, fminf(1, g * 2.5f)) : WHITE_A(255);
   if (icon) { icon_draw(icon, tx, y + 22 * s, 30 * s, col); tx += 42 * s; }
-  float ty = y + (h - text_line_height(PX(26, s))) / 2; if (!lit) gtext(label, tx, ty, PX(26, s), 700, col, 0, 0, ALIGN_LEFT); else text_draw(label, tx, ty, PX(26, s), 700, col, 0, 0, ALIGN_LEFT);
+  float ty = y + (h - text_line_height(PX(26, s))) / 2; if (!lit || g > 0) gtext(label, tx, ty, PX(26, s), 700, col, 0, 0, ALIGN_LEFT); else text_draw(label, tx, ty, PX(26, s), 700, col, 0, 0, ALIGN_LEFT);
 }

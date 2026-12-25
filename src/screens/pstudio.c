@@ -141,7 +141,7 @@ static void st_build(void) { /* made again only when a setting, the language or 
   if (PS.layCat == PS.cat && PS.laySer == store_serial() && PS.layLg == i18n_gen() && PS.layFix == fx && SL.h > 0) return;
   PS.layCat = PS.cat; PS.laySer = store_serial(); PS.layLg = i18n_gen(); PS.layFix = fx; st_layout(&SL, PS.cat); }
 static int st_first(void) { for (int i = 0; i < SL.n; i++) if (focusable(&SL.it[i])) return i; return 0; }
-static const char *kept_of(const SItem *t) { Choices c; choices(t->key, &c); return store_kept(t->key, c.def); }
+static const char *kept_of(const SItem *t) { Choices c; choices(t->key, &c); const char *v = store_kept(t->key, c.def); for (int i = 0; i < c.n; i++) if (!strcasecmp(c.v[i], v)) return v; return c.def; } /* (a value no longer offered, skipIntro's "auto": the default) */
 static int is_kept(const SItem *t) { return t->key && t->val && !strcasecmp(t->val, kept_of(t)); }
 static int st_kept_item(void) { for (int i = 0; i < SL.n; i++) if (previews(&SL.it[i]) && SL.it[i].kind != IK_SW && is_kept(&SL.it[i])) return i; return st_first(); } /* (a card of choices opens on the kept one; Subtitles on its first row) */
 /* the next choice that way: Up / Down the nearest below or above (its column first), Left / Right on the same line */
@@ -282,7 +282,7 @@ static void ps_tick(float dt) {
   { const char *a = store_get("aspectMode", "fit"); int on = PS.on && PS.cat == C_PICT; float z = !on ? 1 : !strcmp(a, "fill") ? 1.12f : !strcmp(a, "zoom") ? 2.39f / (SB_W / SB_H) : 1;
     tween_to(&PS.zoom, z, 0.42f, EASE_CSS_IO); tween_tick(&PS.zoom, dt); tween_to(&PS.bars, on ? 1 : 0, 0.36f, EASE_CSS_IO); tween_tick(&PS.bars, dt); }
   tween_to(&PS.cmp, ui_next_size(), 0.42f, EASE_CSS_IO); tween_tick(&PS.cmp, dt);
-  { const char *m = store_get("skipIntro", "auto"); int mode = !strcmp(m, "off") ? 0 : !strcmp(m, "show") ? 2 : 1; if (mode != PS.skipMode) { PS.skipMode = mode; PS.skipAt = now; } } /* (another way chosen: its scene from the start) */
+  { const char *m = store_get("skipIntro", "show"); int mode = strcmp(m, "off") ? 2 : 0; if (mode != PS.skipMode) { PS.skipMode = mode; PS.skipAt = now; } } /* (another way chosen: its scene from the start) */
 }
 static void ov_tick(float dt) { if (dmOn) { if (app_overlay == &pstudioScreen) app_overlay = NULL; return; } ps_tick(dt); if (!PS.on && !pstudio_showing() && app_overlay == &pstudioScreen) app_overlay = NULL; }
 
@@ -379,18 +379,17 @@ static void prompt_place(float *right, float *bottom) { player_studio_prompt_pla
 static void next_draw(float a) {
   if (a <= 0.003f) return; double t = app_now() - PS.nextAt; float right, bottom; prompt_place(&right, &bottom);
   static char art0[640]; if (!art0[0]) snprintf(art0, sizeof art0, "%s", demo_art("demo2.bg.webp")); const char *art = pstudio_scene(1) ? pstudio_scene(1) : art0; /* (a scene of the title itself where it has them) */
-  NextCardSpec nc = { T("Next episode"), T("Next episode"), "S1 E2", "Paper Moons", "Two rival illustrators share one small studio for a summer, and one very large deadline.", art, PS.cmp.v, -1, 0 };
-  if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false")) { double ct = fmod(t, 13.0); nc.autoK = player_studio_fill((ct - 0.8) / 10); nc.autoLeft = (int)(10 - (ct - 0.8) + 0.999); if (nc.autoLeft > 10) nc.autoLeft = 10; if (nc.autoLeft < 0) nc.autoLeft = 0; } /* (it starts by itself: counting down, as in the player) */
+  NextCardSpec nc = { T("Next episode"), T("Next episode"), "S1 E2", "Paper Moons", "Two rival illustrators share one small studio for a summer, and one very large deadline.", art, PS.cmp.v, 0 };
   float in = ease_apply(EASE_OUT, clampf((float)(t / 0.3), 0, 1));
   gfx_opacity_push(a * in); gfx_offset_push(0, 20 * (1 - in)); ui_next_card(right, bottom, 1, &nc, NULL, NULL, NULL, NULL); gfx_offset_pop(); gfx_opacity_pop(); }
-/* Skip intro: Auto: the pill comes and the accent fills it, then it skips (the pill goes); Show: the pill lit, waiting
+/* Skip intro: Show: the pill lit, waiting
    for OK; Off: nothing comes */
 static void skip_draw(float a) {
-  if (a <= 0.003f || PS.skipMode <= 0) return; double L = 7.4, t = app_now() - PS.skipAt, lt = PS.skipMode == 1 ? fmod(t, L) : t; float right, bottom; prompt_place(&right, &bottom);
-  const char *lb = T("Skip intro"); float w = ui_pill_width(1, lb, "p_skip"), h = ui_pill_height(1), in = ease_apply(EASE_OUT, clampf((float)((lt - 0.35) / 0.3), 0, 1)), out = PS.skipMode == 1 ? clampf((float)((lt - 4.6) / 0.25), 0, 1) : 0;
-  float pa = a * in * (1 - out); if (pa <= 0.003f) return;
+  if (a <= 0.003f || PS.skipMode <= 0) return; double lt = app_now() - PS.skipAt; float right, bottom; prompt_place(&right, &bottom);
+  const char *lb = T("Skip intro"); float w = ui_pill_width(1, lb, "p_skip"), h = ui_pill_height(1), in = ease_apply(EASE_OUT, clampf((float)((lt - 0.35) / 0.3), 0, 1));
+  float pa = a * in; if (pa <= 0.003f) return;
   gfx_opacity_push(pa); gfx_offset_push(0, 20 * (1 - in));
-  if (PS.skipMode == 1) ui_pill(right - w, bottom - h, w, 1, lb, "p_skip", 0, player_studio_fill((lt - 0.8) / 3.6), -1); else ui_pill(right - w, bottom - h, w, 1, lb, "p_skip", 1, -1, -1);
+  ui_pill(right - w, bottom - h, w, 1, lb, "p_skip", 1);
   gfx_offset_pop(); gfx_opacity_pop(); }
 void pstudio_draw(void) {
   ps_tick(app_dt()); nHR = 0; if (!pstudio_showing()) return;

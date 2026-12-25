@@ -14,8 +14,7 @@ typedef struct {
   const char *ov;      /* its summary ("" none; never on the compact card) */
   const char *art;     /* its picture's address */
   float compact;       /* 0 the large card, 1 the compact one, 2 the mini one (no picture); between, the one becoming the other (Settings' preview) */
-  float autoK;         /* < 0: no countdown; 0..1 the countdown's share gone (the bar under the picture) */
-  int autoLeft;        /* the seconds the countdown still says */
+  int over;            /* the episode is over: Back leaves, there are no credits left to watch */
 } NextCardSpec;
 
 /* the card, its right edge at `right` and its bottom at `bottom`; *x, *y, *w, *h (any may be NULL): where it went */
@@ -25,9 +24,8 @@ float ui_next_size(void); /* the size chosen (nextCard), as `compact` has it */
 
 /* the skip pill's width for its words and mark */
 float ui_pill_width(float s, const char *label, const char *icon);
-/* the pill at (x, y), w wide (ui_pill_width): lit = focused (the accent), fillK >= 0: counting down, the accent
-   growing from its left end (0..1), nextK >= 0: Next episode's own countdown, a light fill (0..1) */
-void ui_pill(float x, float y, float w, float s, const char *label, const char *icon, int lit, float fillK, float nextK);
+/* the pill at (x, y), w wide (ui_pill_width): lit = focused (the accent: solid, or a tint of it on clearer glass) */
+void ui_pill(float x, float y, float w, float s, const char *label, const char *icon, int lit);
 float ui_pill_height(float s);
 /* the prompts' glass, body the solid one's opacity (0..255): as see-through as the viewer likes it (popupGlass,
    Player Studio: Solid, Light, Medium, Clear). The picture shows through it; it is never bent or blurred, as the TV

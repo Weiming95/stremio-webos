@@ -77,7 +77,6 @@ int  player_studio_arabic(void);           /* the subtitles shown are Arabic (th
 void player_studio_subs(float a, int styledRow);              /* Subtitles: the sample cue (the film's own lines when it shows some) */
 void player_studio_seek(float a, unsigned tex, float asp);    /* Seek bar: the bar and a scrub, its sample previews cut from that still */
 void player_studio_prompt_place(float *right, float *bottom); /* where the next-up card and the skip pill stand */
-float player_studio_fill(double t);                           /* their countdown's curve (0..1) */
 void player_link_from(int phone);   /* the next play is a link: typed here (0) or sent from the phone page (1): its loader says so */
 int  player_closing(void);         /* open, and on its way out */
 #endif
