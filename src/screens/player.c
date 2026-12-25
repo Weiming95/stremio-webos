@@ -113,9 +113,8 @@ typedef struct { int k; /* 0 note 1 skel 2 ep 3 src 4 chip; ls: a subtitle row's
 typedef struct { char title[64], vl[32]; TItem *items; int n; } TCol;
 #define SRC_G 32 /* addons the sources tray lists (each its tab; it was 16, more were left out) */
 typedef struct { double s; char nm[96]; } PChap; /* a chapter: where it starts, its name ("" when only numbered) */
-static float fill_ease(double t);
-static void credits_pill(float x, float y, float w, const char *lb, const char *ic, int f, float fill, int i); static void marks_capsule(float right, float bottom);
-typedef struct { int k; /* 0 none 1 intro 2 recap 3 outro */ int big, nbtn, idx, autoN, nmk; double t0, adur; struct { const char *id; char lb[48]; double to; int main; } b[5]; } PPrompt; /* nmk: the credits card's marks (Love, Like, Not for me) first, b[0..2] */
+static void credits_pill(float x, float y, float w, const char *lb, const char *ic, int f, int i); static void marks_capsule(float right, float bottom);
+typedef struct { int k; /* 0 none 1 intro 2 recap 3 outro */ int big, nbtn, idx, nmk; struct { const char *id; char lb[48]; double to; int main; } b[5]; } PPrompt; /* nmk: the credits card's marks (Love, Like, Not for me) first, b[0..2] */
 static struct {
   int open, closing, live, failed, started; double openedAt;
   char type[16], id[SB_ID], vid[SB_VID], name[256], logo[512], bg[512], poster[512], sname[600], saddon[96], url[SB_URL_MAX], alt[SB_URL_MAX], relay[SB_URL_MAX]; int altTried, p2pRetried, relayOff; char hdrNow[24], hdrTrail[120]; int hdrN; double hdrAt; /* (the HDR mode the TV reported through the film: its changes, for the reports) */ double lastPos; int quiet, adopt, isTrailer, isHls, liveStream, hlsVod; /* liveStream: its HLS playlist has no end (a live broadcast); hlsVod: it has an end (a replay) */
@@ -145,7 +144,7 @@ static struct {
   struct { unsigned tok; int pending, sent, nsrc, isEp, se, en, chapWait; double quickAt, endAt, d; struct { char url[440]; int kind, tries, live; double retryAt; } job[3]; struct { int rank; struct { int has; double s, e; } g[3]; } src[4]; } sk;
   /* next episode from the closest source */
   int nextTried; struct { unsigned tok; int done, has; double bs, until; char vid[SB_VID], info[700], url[SB_URL_MAX], addon[96], binge[96]; Stream best; } nx;
-  int ended; double endGoAt; double metaRetryAt; int wrong; /* 1: what plays is not the file this place was kept in (wrong_file), -1: it is, 0: not known yet */
+  int ended, endAsk; /* endAsk: over, the next episode's card up, waiting for an answer */ double metaRetryAt; int wrong; /* 1: what plays is not the file this place was kept in (wrong_file), -1: it is, 0: not known yet */
   /* the paused screensaver, the file size, the picture size */
   double liveT0, steadyAt; /* the first frame came / playing steadily since */ double vidAt; /* the stream asked for (a channel with no picture 12 s on: its next stream) */
   int ssOn; double ssAt, ssCheckAt, lastAct; double size; char sizeTxt[24]; unsigned sizeTok; int httpSt, sizeAns, canNext; double errAt; int lastVw, lastVh; double aspRefreshAt;
@@ -210,7 +209,7 @@ int player_page_under(void) { return P.open && (P.in.v < 0.999f || (sx_flying() 
 int player_live(void) { extern int app_bg_video(void); return (P.open && P.live && !P.closing && P.artA.v < 0.02f) || app_bg_video(); } /* (or the boards' background trailer) */
 static int paused(void) { return video_state() == VID_PAUSED; }
 static int awayHold; /* (#69) a film paused because the app went behind another app: held paused until the app is in front, or a play is asked (a phone's) */
-int player_paused(void) { return P.open && !P.closing && P.live && paused(); } /* (the app's screensaver may come over a paused film) */
+int player_paused(void) { return P.open && !P.closing && P.live && (paused() || P.endAsk); } /* (the app's screensaver may come over a paused film, or one that is over with its card waiting) */
 static double dur(void) { return video_duration(); }
 /* a live broadcast (a channel, a match): no end to count down to, so the bar says LIVE instead of the time left */
 /* live by its type: a channel always; a match or an event (sport, events) while its HLS playlist has not said it ends */
@@ -679,7 +678,7 @@ static void ass_sync(void) {
   asssubs_set_line(pos_pct() > 8 ? pos_pct() - 8 : 0); /* the Position setting: 8 % (the default) leaves styled lines where the script puts them */
   asssubs_tick(t, rate, vs == VID_PLAYING && !video_settling(), video_fps(), vx, vy, vw, vh, w, h, SUB_SIZES[size_idx()] / 100.0f);
 }
-static const char *skip_mode(void) { return store_get("skipIntro", "auto"); } /* the intro / recap button: auto, show, off */
+static const char *skip_mode(void) { return strcmp(store_get("skipIntro", "show"), "off") ? "show" : "off"; } /* the intro / recap button: show, off (the "auto" of before, or of another device: shown, it never skips by itself) */
 static void sync_auto_arm(void);
 /* a language's regional variant, where subtitles name one: Brazilian Portuguese (pob), Latin American Spanish (spl);
    "" for the rest. The language match takes either for the other, so the variant asked for is looked for first */
@@ -1338,7 +1337,6 @@ static void show_osd(int keepFocus) {
   if (P.mode == 0) { P.mode = 1; if (!keepFocus) { P.row = 0; P.bIdx = 0; } }
   { const char *e = getenv("SB_PLAY_BTN"); if (e && !keepFocus) { int b = btn_index(e); if (b >= 0) { P.row = 0; P.bIdx = b; } } } /* (development: SB_PLAY_BTN=spd: the controls come up on that button) */
   int was = P.osd; P.skm = 0; P.osd = 1; arm_hide();
-  if (!was && P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2)) { P.prompt.autoN = 0; paint_prompt(); } /* a key brought the controls up: the intro / recap skip stops counting (the button stays, OK skips) */
   if (!was) chips_in(); /* the info chips come in again, one after the other */
 }
 static void hide_osd(void) { P.mode = 0; P.osd = 0; extern void app_pointer_rest(void); app_pointer_rest(); }
@@ -1390,7 +1388,7 @@ static void commit_seek(void) { if (P.seekT < 0) return; if (live_bcast()) { P.s
     if (!atChap && mkv_key_before(mkv, t, 1.5, &k)) { fprintf(stderr, "[seek] %.2f s snapped to the keyframe at %.2f s (%d known)\n", t, k, mkv_key_count(mkv)); t = k; }
   }
   if (getenv("SB_SEEKSNAP")) { P.seekSnapAt = now_(); P.seekSnapT = t; } /* (SB_SEEKSNAP=0: the times only, for the comparison) */
-  fprintf(stderr, "[player] seek %.0f s -> %.0f s\n", video_time(), t); video_seek(t); P.seekTxtUntil = now_() + 0.9; } /* (the player's timeline in the log: each seek, from where to where) */
+  fprintf(stderr, "[player] seek %.0f s -> %.0f s\n", video_time(), t); video_seek(t); if (P.endAsk) video_play(); /* (back from its end: it plays on) */ P.seekTxtUntil = now_() + 0.9; } /* (the player's timeline in the log: each seek, from where to where) */
 static void cancel_seek(void) { P.seekT = -1; P.skm = 0; P.skOn = 0; P.seekTxtUntil = 0; }
 
 /* ---- picture size, three states always in this order: Original (the whole picture), Fill (fills the screen: a file
@@ -1438,7 +1436,7 @@ static int in_seg(int has, double s, double e, double t, double tail) { return h
 static void paint_prompt(void) { if (P.prompt.k) P.shown = P.prompt; }
 static void go_next(void);
 static void next_auto(void);
-static void dismiss_prompt(void) { if (P.prompt.k) P.dismissed[P.prompt.k] = 1; P.prompt.k = 0; if (P.mode == 3) P.mode = 0; paint_prompt(); }
+static void dismiss_prompt(void) { if (P.endAsk) { close_player(0, 0); return; } /* (the episode is over: no to the next one leaves the player) */ if (P.prompt.k) P.dismissed[P.prompt.k] = 1; P.prompt.k = 0; if (P.mode == 3) { P.mode = P.osd ? 1 : 0; if (P.osd) arm_hide(); } paint_prompt(); } /* (the controls up: the keys back to them, and they hide by themselves as ever) */
 /* ---- at the credits, as the phone asks it (Netflix's way): the title's mark in a glass capsule over the credits'
    buttons, Not for me, Like, Love; only while the title has none. Up from the buttons reaches it, Left / Right along
    it, OK marks: the others shrink away, the one picked glides to the capsule's start with a bounce, its colour fills it
@@ -1460,19 +1458,18 @@ static void prompt_go(int i) {
   else go_next();
 }
 static void check_prompt(void) {
-  double d = dur(); if (d <= 0 || P.seekT >= 0) return; double t = video_time(); int want = 0, big = 0;
+  double d = dur(); if ((d <= 0 && !P.endAsk) || P.seekT >= 0) return; double t = video_time(); int want = 0, big = 0;
   int skipOn = strcmp(skip_mode(), "off") != 0; /* Off: no intro / recap button at all (the next episode's card stays) */
-  if (skipOn && in_seg(P.intro.has, P.intro.s, P.intro.e, t, 2) && !P.dismissed[1]) want = 1;
-  else if (skipOn && in_seg(P.recap.has, P.recap.s, P.recap.e, t, 2) && !P.dismissed[2]) want = 2;
-  else if (!P.dismissed[3] && (P.next.has || P.coll.has || P.sim) && !wrong_file()) { int credits = P.outro.has ? t >= P.outro.s : (d > 600 && d - t <= 90 && d - t > 2); if (credits) { want = 3; big = 1; } }
+  int inI = skipOn && in_seg(P.intro.has, P.intro.s, P.intro.e, t, 2) && !P.dismissed[1], inR = skipOn && in_seg(P.recap.has, P.recap.s, P.recap.e, t, 2) && !P.dismissed[2];
+  if (P.endAsk) { want = 3; big = 1; } /* (over: the card stays until it is answered) */
+  else if (inI && inR) want = P.prompt.k == 1 || P.prompt.k == 2 ? P.prompt.k : P.recap.s <= P.intro.s ? 2 : 1; /* (the two over each other: the one up stays until it is answered or over, then the other; each closed on its own) */
+  else if (inI) want = 1; else if (inR) want = 2;
+  else if (!P.dismissed[3] && (P.next.has || P.coll.has || P.sim) && !wrong_file()) { int credits = P.outro.has ? t >= P.outro.s : (d > 600 && d - t <= 90 && (d - t > 2 || P.prompt.k == 3)); if (credits) { want = 3; big = 1; } }
   if (want == P.prompt.k) return;
-  P.prompt.k = want; P.prompt.big = big; P.prompt.autoN = 0; P.prompt.nbtn = 0; P.prompt.nmk = 0;
-  if (want == 1 || want == 2) { P.prompt.b[0].id = "skip"; snprintf(P.prompt.b[0].lb, 48, "%s", T(want == 1 ? "Skip intro" : "Skip recap")); P.prompt.b[0].to = want == 1 ? P.intro.e : P.recap.e; P.prompt.b[0].main = 0; P.prompt.nbtn = 1;
-    /* the pill fills up and skips by itself when full (about 6 s, less when the part ends sooner); OK skips now, a pause stops it */
-    if (!paused() && !strcmp(skip_mode(), "auto")) { double e = want == 1 ? P.intro.e : P.recap.e, dd = e - t - 1; P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = dd < 2.5 ? 2.5 : dd > 6 ? 6 : dd; } }
+  P.prompt.k = want; P.prompt.big = big; P.prompt.nbtn = 0; P.prompt.nmk = 0;
+  if (want == 1 || want == 2) { P.prompt.b[0].id = "skip"; snprintf(P.prompt.b[0].lb, 48, "%s", T(want == 1 ? "Skip intro" : "Skip recap")); P.prompt.b[0].to = want == 1 ? P.intro.e : P.recap.e; P.prompt.b[0].main = 0; P.prompt.nbtn = 1; } /* (it waits: OK skips, Back closes it) */
   else if (want == 3) { P.prompt.nmk = 0; P.prompt.b[0].id = "credits"; { int o = P.prompt.nmk; snprintf(P.prompt.b[o].lb, 48, "%s", T("Watch credits")); P.prompt.b[o].main = 0; P.prompt.b[o + 1].id = P.next.has ? "next" : P.coll.has ? "coll" : "sim"; snprintf(P.prompt.b[o + 1].lb, 48, "%s", P.next.has ? T("Next episode") : P.coll.has ? T("Next film") : T("Something similar")); P.prompt.b[o + 1].main = 1; P.prompt.nbtn = o + 2; }
-    /* credits + autoplay on: "Next episode" fills up and plays by itself unless you pick something */
-    if (P.next.has && strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false")) { P.prompt.autoN = 1; P.prompt.t0 = now_(); P.prompt.adur = 10; } }
+    }
   P.prompt.idx = P.prompt.nbtn ? P.prompt.nbtn - 1 : 0;
   if (want && big && P.mode == 0) P.mode = 3; /* the credits card takes the focus */
   if (!want && P.mode == 3) P.mode = 0;
@@ -1983,7 +1980,7 @@ static int tray_key(int k) {
 
 /* ---- keys ---- */
 /* from the very start: the skips and the credits card are offered again */
-static void from_start(void) { cancel_seek(); memset(P.dismissed, 0, sizeof P.dismissed); P.prompt.k = 0; paint_prompt(); P.ended = 0; P.endGoAt = 0; video_seek(0); if (paused()) video_play(); show_osd(1); }
+static void from_start(void) { cancel_seek(); memset(P.dismissed, 0, sizeof P.dismissed); P.prompt.k = 0; paint_prompt(); int over = P.endAsk; P.ended = 0; P.endAsk = 0; video_seek(0); if (over || paused()) video_play(); show_osd(1); }
 static struct { float x[4], y, w[4], h; } DG; /* the card's buttons, for the pointer */
 static void dly_draw(void);
 static void pos_draw(void);
@@ -2040,9 +2037,8 @@ static void back(void) {
   if (P.mode == 6) { if (!hub_back()) { hub_close(); P.mode = 0; } return; }
   if (P.adopt && adoptFull && !P.osd && !P.failed && lpk_can_return(P.id) && (P.mode == 0 || P.mode == 1)) { hide_osd(); if (lpk_take_back(P.id)) { fprintf(stderr, "[player] back to All channels, the channel playing on behind it\n"); keepVideo = 1; adoptFull = 0; finish_close(); } else close_player(0, 0); return; } /* taken full screen from behind All channels: back there, playing on */
   if (P.adopt && !P.osd && !P.failed && shrinkAt <= 0 && (P.live || growPending || growAt > 0) && lpk_can_return(P.id) && (P.mode == 0 || P.mode == 1)) { hide_osd(); grow_reverse(); return; } /* grown from its preview: back into the box, playing on */ /* the hub: from the channels up to the catalogs, then away */
-  if (P.prompt.k && P.prompt.autoN) { P.prompt.autoN = 0; paint_prompt(); return; } /* a countdown running (skip, next episode): Back stops it, the controls up or not; the prompt stays */
-  if (P.mode == 3) { dismiss_prompt(); return; }
   if (P.seekT >= 0) { cancel_seek(); return; }
+  if (P.prompt.k) { dismiss_prompt(); return; } /* a prompt up (skip, the next episode, the credits), the keys on it or not: Back closes it, before the controls and the video */
   if (P.osd) { if (paused()) P.pausedShown = 1; hide_osd(); return; } /* the controls up, playing or paused: Back takes them away first (just paused: they don't come back by themselves) */
   close_player(0, 0);
 }
@@ -2647,7 +2643,7 @@ static void css(void) {
   else { mo_to(&P.ttlA, 0, .2f, C_EASE, 0); mo_to(&P.ttlX, -30, .2f, C_EASE, 0); mo_to(&P.ttlY, 0, .2f, C_EASE, 0); }
   if (osd) { mo_to(&P.barA, tr ? 0 : 1, .36f, C_EASE, .06f); mo_to(&P.barY, tr ? 10 : 0, .36f, C_OUT, .06f); mo_to(&P.btnA, 1, .36f, C_EASE, .12f); mo_to(&P.btnY, 0, .36f, C_OUT, .12f); }
   else { float bd = stripQuick ? .12f : seekK.v > 0.02f ? .45f : .2f; mo_to(&P.barA, skm ? 1 : 0, bd, C_EASE, 0); mo_to(&P.barY, skm ? 0 : 18, bd, C_EASE, 0); mo_to(&P.btnA, 0, .2f, C_EASE, 0); mo_to(&P.btnY, 24, .2f, C_EASE, 0); }
-  if (ss) mo_to(&P.topR, 0, 1, C_EASE, 0); else { mo_to(&P.topR, osd ? 1 : 0, .3f, C_EASE, 0); mo_to(&P.topY, osd ? 0 : -12, .3f, C_EASE, 0); }
+  if (ss) mo_to(&P.topR, 0, 1, C_EASE, 0); else { int tR = osd && !(mk_want() && P.next.has && ui_next_size() < 0.5f); /* (the large card's marks reach the clock's place: it makes way) */ mo_to(&P.topR, tR ? 1 : 0, .3f, C_EASE, 0); mo_to(&P.topY, osd ? 0 : -12, .3f, C_EASE, 0); }
   if (ss) { mo_to(&P.dim, 0, 1, C_EASE, 0); mo_to(&P.dimT, 0, 1, C_EASE, 0); }
   else { mo_to(&P.dim, osd || pzS ? 1 : skm ? .6f : 0, .3f, C_EASE, 0); mo_to(&P.dimT, osd || pzS ? 1 : 0, .3f, C_EASE, 0); }
   mo_to(&P.vig, pzS ? 1 : 0, .9f, C_EASE, 0); mo_to(&P.pzA, pz ? 1 : 0, .3f, C_EASE, 0);
@@ -2828,7 +2824,6 @@ void player_tick(float dt) {
   if (P.live) {
     if (video_width() != P.lastVw || video_height() != P.lastVh) apply_aspect(); /* the picture's size became known or changed */
     if (P.aspRefreshAt && now_() >= P.aspRefreshAt) { P.aspRefreshAt = 0; if (paused()) video_seek(video_time()); }
-    if (paused() && P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2)) { P.prompt.autoN = 0; paint_prompt(); } /* paused: no skipping by itself */
     /* the screensaver: paused and untouched for the time chosen in Settings, the controls fade away and the title's cover takes the screen */
     if (P.ssOn && !paused()) ss_exit();
     /* (the player has no screensaver of its own any more: the app's one comes over a paused film) */
@@ -2846,11 +2841,11 @@ void player_tick(float dt) {
     if (vs == VID_PLAYING && at_credits() && !P.marked) { mark_watched(); save_progress(1); } /* the credits: watched, everywhere, at once */
     if (vs == VID_PLAYING && now_() - P.lastSave >= 10) save_progress(0);
     if (vs == VID_ENDED && !P.ended && live_reload("the stream ended")) vs = video_state();
-    if (vs == VID_ENDED && !P.ended) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched(); if (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false") && P.next.has && !wf) P.endGoAt = now_() + 0.6; else close_player(0, 0); }
-    if (P.endGoAt && now_() >= P.endGoAt) { P.endGoAt = 0; go_next(); if (!P.open || P.closing) return; }
+    if (vs == VID_ENDED && !P.ended) { P.ended = 1; int wf = wrong_file(); if (!wf) scrobble_player_end(video_time(), dur(), 1); save_progress(1); mark_watched();
+      /* nothing starts by itself: the next episode's card still up waits for an answer; closed before, it comes back once with Auto-play next episode on */
+      int ask = (P.prompt.k == 3 || (strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false"))) && P.next.has && !wf; if (ask) { P.endAsk = 1; P.dismissed[3] = 0; } else close_player(0, 0); }
+    if (P.endAsk && vs != VID_ENDED) { P.ended = P.endAsk = 0; if (!paused()) video_play(); } /* (gone back into it: it plays on, its end still to come) */
     check_prompt();
-    if (P.prompt.autoN && (P.prompt.k == 1 || P.prompt.k == 2) && now_() - P.prompt.t0 >= P.prompt.adur && !paused()) prompt_go(0);
-    else if (P.prompt.autoN && P.prompt.k == 3 && now_() - P.prompt.t0 >= 10) { P.prompt.autoN = 0; next_auto(); }
     if (!P.live) return; /* a new episode is being found */
     const char *r = res_of_video(video_width(), video_height()); if (*r && !P.isTrailer) P.res = r;
     info_update();
@@ -3337,18 +3332,16 @@ static void draw_osd(void) {
   /* the prompts: the skip pill, the credits buttons (and the marks, on a film's or a season's end), the next-up card */
   PG.prompt = 0; const PPrompt *pr = P.prompt.k ? &P.prompt : &P.shown;
   if (P.prA.v > 0.001f && pr->k) { float a = P.prA.v; gfx_opacity_push(a); gfx_offset_push(nudge_x(&P.nudge) * (P.mode == 3), P.prY.v); float pb = P.prB.v, rm = 72 + 40 * fminf(1, fmaxf(0, (440 - pb) / 336)); /* off the edges: further in alone, in line with the buttons when they show */ PG.prompt = a > 0.5f && P.prompt.k; PG.card = 0; PG.npr = 0; PG.nmk = 0;
-    if (pr->k == 3 && (P.next.has || P.coll.has)) { int nxC = !P.next.has; const char *nxOv = nxC ? "" : P.next.ov, *nxSe = nxC ? P.coll.part : P.next.se, *nxTi = nxC ? P.coll.name : P.next.title, *nxTh = nxC ? P.coll.bg : P.next.thumb, *nxLab = nxC ? T("Next in the collection") : T("Next episode"), *nxKey = nxC ? T("Next film") : T("Next episode"); /* (a film in a collection: the next one) */ int cmp = !strcmp(store_get("nextCard", "large"), "compact"); /* Settings > Playback: a smaller card, without the episode's summary */
-      const char *th = nxTh[0] ? nxTh : P.bg; NextCardSpec nc = { nxLab, nxKey, nxSe, nxTi, nxOv, th, cmp ? 1.f : 0.f, -1, 0 };
-      if (pr->autoN) { nc.autoK = fill_ease((now_() - pr->t0) / 10); nc.autoLeft = (int)(10 - (now_() - pr->t0) + 0.999); } /* (counting down to it: the bar under its picture, the seconds beside its name) */
+    if (pr->k == 3 && (P.next.has || P.coll.has)) { int nxC = !P.next.has; const char *nxOv = nxC ? "" : P.next.ov, *nxSe = nxC ? P.coll.part : P.next.se, *nxTi = nxC ? P.coll.name : P.next.title, *nxTh = nxC ? P.coll.bg : P.next.thumb, *nxLab = nxC ? T("Next in the collection") : T("Next episode"), *nxKey = nxC ? T("Next film") : T("Next episode"); /* (a film in a collection: the next one) */ /* (its size: Player Studio) */
+      const char *th = nxTh[0] ? nxTh : P.bg; NextCardSpec nc = { nxLab, nxKey, nxSe, nxTi, nxOv, th, ui_next_size(), P.endAsk };
       float cx, cy, cw, ch; ui_next_card(W - rm, H - pb, 1, &nc, &cx, &cy, &cw, &ch); /* ui/prompts.c: the same drawing Settings shows small */
       PG.card = 1; PG.prX[0] = cx; PG.prY[0] = cy; PG.prW[0] = cw; PG.prH[0] = ch;
  }
 
     else { float x = W - rm; int focus = (P.mode == 3 || (P.mode == 0 && !pr->big)) && !MK.focus; for (int i = pr->nbtn - 1; i >= 0; i--) {
         const char *ic = !strcmp(pr->b[i].id, "next") ? "p_next" : !strcmp(pr->b[i].id, "skip") ? "p_skip" : NULL; if (pr->k == 3 && strcmp(pr->b[i].id, "credits")) ic = "p_next"; /* (the credits' main button: its icon, measured with it) */ float w = ui_pill_width(1, pr->b[i].lb, ic), h = ui_pill_height(1); x -= w; float y = H - pb - h; int f = focus && i == pr->idx;
-        int cnt = (pr->k == 1 || pr->k == 2) && pr->autoN; /* skip intro / recap counting down: the accent fills it from the left behind the words, then it skips */
-        if (pr->k == 3) credits_pill(x, y, w, pr->b[i].lb, !strcmp(pr->b[i].id, "credits") ? NULL : "p_next", f, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / 10) : -1, i); /* (the phone's: the one focused solid white, the other glass) */
-        else ui_pill(x, y, w, 1, pr->b[i].lb, ic, f && !cnt, cnt ? fill_ease((now_() - pr->t0) / pr->adur) : -1, pr->autoN && !strcmp(pr->b[i].id, "next") ? fill_ease((now_() - pr->t0) / 10) : -1); /* ui/prompts.c: glass, lit in the accent when focused; counting down, the accent growing from its left end */
+        if (pr->k == 3) credits_pill(x, y, w, pr->b[i].lb, !strcmp(pr->b[i].id, "credits") ? NULL : "p_next", f, i); /* (the phone's: the one focused solid white, the other glass) */
+        else ui_pill(x, y, w, 1, pr->b[i].lb, ic, f); /* ui/prompts.c: glass, lit in the accent when focused */
         if (i < 5) { PG.prX[i] = x; PG.prY[i] = y; PG.prW[i] = w; PG.prH[i] = h; if (PG.npr < i + 1) PG.npr = i + 1; }
         x -= 16; } }
     if (pr->k == 3) { float top = PG.card ? PG.prY[0] : H - pb - ui_pill_height(1); marks_capsule(W - rm, top - 16); } /* the marks over the buttons (or the next-up card), right edges in line */
@@ -3357,13 +3350,12 @@ static void draw_osd(void) {
 }
 /* a credits button as the phone draws it: the one with the focus solid white with dark words, the other glass; the
    countdown's accent fills it from its left; OK presses it a little */
-static void credits_pill(float x, float y, float w, const char *lb, const char *ic, int f, float fill, int i) {
+static void credits_pill(float x, float y, float w, const char *lb, const char *ic, int f, int i) {
   float h = ui_pill_height(1), r = h / 2, pt = (float)((now_() - prPressAt) / 0.18), pk = prPressI == i && pt >= 0 && pt < 1 ? sinf(pt * 3.14159f) : 0, sc = 1 - 0.05f * pk; static Tween fk[5]; int j = i < 5 ? i : 4;
   tween_to(&fk[j], f ? 1 : 0, 0.2f, EASE_CSS_EASE); tween_tick(&fk[j], app_dt()); float k = fk[j].v;
   gfx_scale_push(sc, sc, x + w / 2, y + h / 2);
-  lglass_shell(x, y, w, h, r, RGBA(18, 16, 28, 200), 1);
-  if (k > 0.003f) { gfx_shadow(x, y + 6, w, h, r, 24, BLACK_A((int)(120 * k))); gfx_rrect(x, y, w, h, r, WHITE_A((int)(242 * k))); }
-  if (fill > 0) { gfx_clip_push(x, y, w * fill, h); gfx_rrect(x, y, w, h, r, col_alpha(ACC2 | 0xff000000u, 0.35f)); gfx_clip_pop(); } /* (it fills up: then it plays) */
+  ui_prompt_glass(x, y, w, h, r, 200);
+  if (k > 0.003f) { gfx_shadow(x, y + 6, w, h, r, 24, BLACK_A((int)(120 * k))); gfx_rrect(x, y, w, h, r, WHITE_A((int)(242 * k * (1 - 0.3f * ui_prompt_clear())))); }
   uint32_t tc = col_mix(WHITE_A(240), RGB(14, 12, 20), k); float tx = x + 33;
   if (ic) { icon_draw(ic, tx, y + 22, 30, tc); tx += 42; }
   text_draw(lb, tx, y + (h - text_line_height(26)) / 2, 26, 700, tc, 0, 0, ALIGN_LEFT);
@@ -3378,7 +3370,7 @@ static void marks_capsule(float right, float bottom) {
   const char *word = MK.mark == TASTE_LOVE ? T("Loved") : MK.mark == TASTE_LIKE ? T("Liked") : taste_mark_name(TASTE_NO);
   float c = pi >= 0 ? clampf((t - 0.12f) / 0.38f, 0, 1) : 0, ce = c * c * (3 - 2 * c); /* (the closing, eased) */
   float wFull = 2 * pad + 3 * d + 2 * gap, ww = pi >= 0 ? text_width(word, 26, 700, 0) : 0, wSmall = pad + d + 16 + ww + 30, w = wFull + (wSmall - wFull) * ce, x = right - w;
-  gfx_opacity_push(a); lglass_shell(x, y, w, h, h / 2, RGBA(18, 16, 28, 200), 1); gfx_ring(x, y, w, h, h / 2, 1.5f, WHITE_A(40));
+  gfx_opacity_push(a); ui_prompt_glass(x, y, w, h, h / 2, 200); gfx_ring(x, y, w, h, h / 2, 1.5f, WHITE_A(40));
   gfx_clip_push(x, y, w, h);
   for (int k = 0; k < 3; k++) { float cx0 = right - wFull + pad + k * (d + gap) + d / 2, cy = y + h / 2, cx = cx0, sc = 1, al = 1; uint32_t mc = mk_col(CMK[k]);
     tween_to(&MK.fk[k], MK.focus && pi < 0 && MK.sel == k ? 1 : 0, 0.18f, EASE_CSS_EASE); tween_tick(&MK.fk[k], app_dt()); float fk = MK.fk[k].v; /* (focused: solid white, its icon dark, a touch larger) */
@@ -3395,7 +3387,6 @@ static void marks_capsule(float right, float bottom) {
     text_draw(word, x + pad + d + 16 + (1 - e) * 18, y + h / 2 - text_line_height(26) / 2.0f, 26, 700, WHITE_A(245), 0, 0, ALIGN_LEFT); gfx_opacity_pop(); }
   gfx_clip_pop(); gfx_opacity_pop(); MK.y = y; MK.h = h; MK.d = d; }
 /* a countdown's fill: eases in and out (sine), so it starts and lands softly */
-static float fill_ease(double t) { if (t <= 0) return 0; if (t >= 1) return 1; return (float)(0.5 - 0.5 * cos(t * 3.14159265358979)); }
 /* ---- the tray: sized by what it shows (never more than 60 % of the width), glass, over the buttons' side ---- */
 static float item_w(TItem *it, int ak) {
   if (it->ww > 0) return it->ww; /* measured on the first frame it shows */
@@ -3675,7 +3666,6 @@ void player_studio_leave(int quiet) { /* the player as it was: the subtitle tray
   subTab = ((P.nSubAddons > 0 || P.nAdx > 0) ? 2 : 1) + STUDIO_TAB; show_osd(1); open_tray(4); P.tray.zone = STUDIO_TAB ? 1 : 2; P.tray.c = 0; { TCol *c = &P.tray.cols[0]; for (int i = 0; i < c->n; i++) if (!strcmp(c->items[i].u, "studio")) P.tray.r[0] = i; } /* (a TV: on its tab again; a phone: on its Customise row) */ /* (back on the studio's own tab, its Customise row) */
   if (DM.wasPlaying) play_on(); DM.wasPlaying = 0; }
 void player_studio_prompt_place(float *right, float *bottom) { float pb = 104, rm = 72 + 40 * fminf(1, fmaxf(0, (440 - pb) / 336)); *right = SB_W - rm; *bottom = SB_H - pb; } /* (the prompts alone, no controls: draw_osd's own numbers) */
-float player_studio_fill(double t) { return fill_ease(t); }
 /* the sample cue, read by the subtitle reader (kind 0 two lines, the second in italics; 1 the same in Arabic; 2, 3 the
    styled sample's lines read plain, as a SubStation file shows with Styled subtitles off) */
 static void demo_script(int ar, char *out, size_t cap) {

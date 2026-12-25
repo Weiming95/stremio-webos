@@ -72,7 +72,7 @@ static const Opt LANG_OPTS[] = { { "", "Off" }, { "eng", "English" }, { "ara", "
   { "glg", "Galician" }, { "geo", "Georgian" }, { "hun", "Hungarian" }, { "ice", "Icelandic" }, { "ind", "Indonesian" }, { "kur", "Kurdish" }, { "lav", "Latvian" }, { "lit", "Lithuanian" }, { "mac", "Macedonian" }, { "may", "Malay" }, { "mal", "Malayalam" },
   { "mon", "Mongolian" }, { "nor", "Norwegian" }, { "per", "Persian" }, { "srp", "Serbian" }, { "sin", "Sinhala" }, { "slo", "Slovak" }, { "slv", "Slovenian" }, { "tgl", "Tagalog" }, { "tam", "Tamil" }, { "tel", "Telugu" }, { "tha", "Thai" }, { "ukr", "Ukrainian" }, { "urd", "Urdu" }, { "vie", "Vietnamese" } };
 #define NLANGOPTS ((int)(sizeof LANG_OPTS / sizeof LANG_OPTS[0]))
-static const Opt SKIPO[] = { { "auto", "Auto" }, { "show", "Show" }, { "off", "Off" } }; /* the intro / recap button: skips by itself, waits for OK, or none */
+static const Opt SKIPO[] = { { "show", "Show" }, { "off", "Off" } }; /* the intro / recap button: waits for OK, or none (never by itself) */
 static const Opt CLOCKO[] = { { "24", "24-hour (15:30)" }, { "12", "12-hour (3:30 PM)" } };
 static const Opt SEEK[] = { { "5", "5s" }, { "10", "10s" }, { "15", "15s" }, { "20", "20s" }, { "30", "30s" } };
 static const Opt DTSM[] = { { "auto", "Auto" }, { "convert", "Convert" }, { "off", "Off" } }; /* DTS sound: found out by playing, always converted, or left to the TV */
@@ -92,10 +92,11 @@ static const struct { const char *k; const Opt *o; int n; const char *d; } LOOK[
 static const char *look_def(const char *k) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) return LOOK[i].d; return ""; }
 int settings_choices(const char *k, const char **v, const char **lb, int max) { for (size_t i = 0; i < sizeof LOOK / sizeof LOOK[0]; i++) if (!strcmp(LOOK[i].k, k)) { int n = LOOK[i].n < max ? LOOK[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = LOOK[i].o[j].v; if (lb) lb[j] = LOOK[i].o[j].lb; } return n; } return 0; }
 const char *settings_look_default(const char *k) { return look_def(k); }
-static const Opt NC[] = { { "large", "Large" }, { "compact", "Compact" } }, BR[] = { { "100", "100%" }, { "80", "80%" }, { "60", "60%" }, { "40", "40%" } };
+static const Opt PGL[] = { { "solid", "Solid" }, { "light", "Light glass" }, { "medium", "Medium glass" }, { "clear", "Clear glass" } }; /* (the player's prompts: how much of the picture shows through them) */
+static const Opt NC[] = { { "large", "Large" }, { "compact", "Compact" }, { "mini", "Mini" } }, BR[] = { { "100", "100%" }, { "80", "80%" }, { "60", "60%" }, { "40", "40%" } };
 /* the player's choices for one of its keys, as Settings lists them, and its default (the Player studio reads them here) */
 int settings_player_choices(const char *k, const char **v, const char **lb, int max, const char **def) {
-  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = { { "seekStep", SEEK, 5, "10" }, { "aspectMode", ASPECT, 3, "fit" }, { "skipIntro", SKIPO, 3, "auto" }, { "nextCard", NC, 2, "large" },
+  static const struct { const char *k; const Opt *o; int n; const char *d; } PL[] = { { "seekStep", SEEK, 5, "10" }, { "aspectMode", ASPECT, 3, "fit" }, { "skipIntro", SKIPO, 2, "show" }, { "nextCard", NC, 3, "large" }, { "popupGlass", PGL, 4, "medium" },
     { "subtitleSize", SIZES, 11, "2" }, { "subsColor", COLORS, 3, "#ffffff" }, { "subsOutlineColor", OUTL, 2, "#000000" }, { "subsBgStyle", BGS, 3, "0" }, { "subsBright", BR, 4, "100" }, { "subsAssStyle", ASSO, 2, "styled" }, { "seekPreviews", OO, 2, "true" }, { "showChapters", OO, 2, "true" }, { "seekPreviewsWait", PWO, 7, "80" } };
   for (size_t i = 0; i < sizeof PL / sizeof PL[0]; i++) if (!strcmp(PL[i].k, k)) { int n = PL[i].n < max ? PL[i].n : max; for (int j = 0; j < n; j++) { if (v) v[j] = PL[i].o[j].v; if (lb) lb[j] = PL[i].o[j].lb; } if (def) *def = PL[i].d; return n; }
   if (def) *def = ""; return 0; }
@@ -274,14 +275,14 @@ static void usb_row(void) {
 static void caps_known(const TvCaps *c, void *ud) { (void)c; (void)ud; play_layout(); S.dirty = 1; }
 static void build(void) {
   set_s(&playBase[0], "seekStep", "Seek step", "How far Left / Right jumps in the player", SEEK, 5, "10");
-  set_s(&playBase[1], "bingeWatch", "Auto-play next episode", "When an episode ends, the next one starts", OO, 2, "true");
-  { set_s(&playBase[12], "nextCard", "Next episode card", "Compact: a smaller picture and no summary, more of the film shows", NC, 2, "large"); }
+  set_s(&playBase[1], "bingeWatch", "Auto-play next episode", "When an episode ends, the next one's card comes back if you closed it", OO, 2, "true");
+  { set_s(&playBase[12], "nextCard", "Next episode card", "Compact: a smaller picture and no summary, more of the film shows", NC, 3, "large"); }
   { static const Opt TC[] = { { "auto", "Automatic" }, { "tcp", "TCP only" } }; set_s(&playBase[13], "p2pTcpOnly", "Torrent connections", "TCP only can help on mobile (4G / 5G) routers; a torrent may find fewer peers", TC, 2, "auto"); }
   set_s(&playBase[9], "showChapters", "Chapters", "", OO, 2, "true");
   prev_available(); /* (its library looked at in the background now, so the row is there when Settings opens) */
   set_s(&playBase[10], "seekPreviews", "Previews on the seek bar", "Pictures from the film over the bar as you move through it. Off: none are made", OO, 2, "true"); /* the file's chapters on the seek bar and in the seek pill */
   set_s(&playBase[11], "seekPreviewsWait", "Load previews before playing", "The film starts once this much of it has its previews; OK starts it at once", PWO, 7, "80"); playBase[11].sub = 1;
-  set_s(&playBase[8], "skipIntro", "Skip intro and recap", "Auto skips by itself after a moment; Show waits for OK; Off shows nothing", SKIPO, 3, "auto");
+  set_s(&playBase[8], "skipIntro", "Skip intro and recap", "Show waits for OK, and Back closes it; Off shows nothing", SKIPO, 2, "show");
   set_s(&playBase[2], "aspectMode", "Picture size", "Original, fill the screen or zoom", ASPECT, 3, "fit");
   set_s(&playBase[3], "bgTrailer", "Trailers on Home", "A title's trailer plays once you rest on it a moment", OO, 2, look_def("bgTrailer"));
   set_s(&lookB[3], "trailerPlace", "Where", "Behind Home fills the screen; In the poster grows the poster you rest on", TRP, 2, look_def("trailerPlace")); lookB[3].sub = 1;
@@ -338,7 +339,7 @@ static void build(void) {
   play_layout(); S.dirty = 1;
   best_caps_probe(caps_known, NULL); /* (the Dolby Vision row, once the TV has said) */
 }
-static const char *cur_val(const Setting *o) { if (!strcmp(o->k, "__profAsk")) return profiles_ask_at_start() ? "true" : "false"; return store_get(o->k, o->d); }
+static const char *cur_val(const Setting *o) { if (!strcmp(o->k, "__profAsk")) return profiles_ask_at_start() ? "true" : "false"; if (!strcmp(o->k, "skipIntro")) return strcmp(store_get(o->k, o->d), "off") ? "show" : "off"; /* (an "auto" of before: Show) */ return store_get(o->k, o->d); }
 static int is_switch(const Setting *o) { return !o->action && !o->info && o->nopts == 2 && !strcmp(o->opts[0].v, "true") && !strcmp(o->opts[1].v, "false"); }
 static int font_wt(const Setting *o, const char *v, int w) { if (!strcmp(o->k, "subsFont")) return text_sub_weight(w, atoi(v), 0); if (!strcmp(o->k, "subsFontAr")) return text_sub_weight(w, 0, atoi(v)); return w; } /* a font's own name drawn in it */
 static const char *val_text(const Setting *o, char *buf, size_t cap) {
@@ -693,27 +694,25 @@ static void pv_corner(const char *file, float x, float y, float w, float h, floa
 static void pv_frame_edge(float x, float y, float w, float h) { gfx_rrect_v(x, y + h * 0.45f, w, h * 0.55f, PVR_R, BLACK_A(0), BLACK_A(110)); gfx_ring(x, y, w, h, PVR_R, 1, WHITE_A(46)); } /* the lower part a touch darker, as under the player's prompts; a hairline edge */
 /* the card's size: its own glide from one to the other when the value changes */
 static float pv_compact(void) {
-  static float from, to = -1; static double at; float want = !strcmp(store_get("nextCard", "large"), "compact");
+  static float from, to = -1; static double at; float want = ui_next_size();
   float e = pv_ease((app_now() - at) / 0.42), cur = to < 0 ? want : from + (to - from) * e;
   if (to < 0) { from = to = want; at = -10; } else if (want != to) { from = cur; to = want; at = app_now(); e = 0; cur = from; }
   return cur; }
 /* Next episode card: the credits' corner, darker, with the card as the player draws it (small); Large / Compact glide
-   into each other; counting down when the next episode starts by itself */
+   into each other */
 static void pv_next(float x, float y, float w, float h, double t) {
   float s = 0.16f; gfx_clip_push(x, y, w, h);
   pv_corner("demo1.bg.webp", x, y, w, h, 1); gfx_rrect(x, y, w, h, PVR_R, BLACK_A(118)); pv_frame_edge(x, y, w, h);
-  NextCardSpec nc = { T("Next episode"), T("Next episode"), "S1 E2", "Paper Moons", "Two rival illustrators share one small studio for a summer, and one very large deadline.", demo_art("demo2.bg.webp"), pv_compact(), -1, 0 };
-  int autoNext = strcmp(store_get("bingeWatch", "true"), "false") && strcmp(store_get("enableNextVideo", "true"), "false");
-  double ct = fmod(t, 13.0); if (autoNext) { nc.autoK = pv_ease((ct - 0.8) / 10); nc.autoLeft = (int)(10 - (ct - 0.8) + 0.999); if (nc.autoLeft > 10) nc.autoLeft = 10; }
+  NextCardSpec nc = { T("Next episode"), T("Next episode"), "S1 E2", "Paper Moons", "Two rival illustrators share one small studio for a summer, and one very large deadline.", demo_art("demo2.bg.webp"), pv_compact(), 0 };
   float in = pv_ease(t / 0.55); gfx_opacity_push(in); gfx_offset_push(14 * (1 - in), 0);
   ui_next_card(x + w - 10, y + h - 8, s, &nc, NULL, NULL, NULL, NULL); gfx_offset_pop(); gfx_opacity_pop();
   gfx_clip_pop(); }
 /* Skip intro and recap: the opening's corner, the pill as the player draws it, and a hairline marking the intro under
-   it. Auto: the accent fills the pill, then the film jumps past the intro; Show: the pill lit, OK pressed, then the
+   it. Show: the pill lit, OK pressed, then the
    jump; Off: nothing comes, the opening plays through */
 static void pv_skip_scene(float x, float y, float w, float h, double t, int live, int mode, double t0) {
   float s = 0.3f;
-  double L = 7.6, lt = live ? fmod(fmin(t, app_now() - t0) + 0.95, L) : 0.95, skipT = mode == 1 ? 3.7 : 3.9; /* (the still: the pill just come; focused, the scene goes on from there) */
+  double L = 7.6, lt = live ? fmod(fmin(t, app_now() - t0) + 0.95, L) : 0.95, skipT = 3.9; /* (the still: the pill just come; focused, the scene goes on from there) */
   float jump = mode ? pv_ease((lt - skipT) / 0.35) : 0, back = pv_ease((lt - (L - 0.5)) / 0.5);
   gfx_clip_push(x, y, w, h);
   pv_corner("demo1.bg.webp", x, y, w, h, 1); if (jump > 0) pv_corner("demo3.bg.webp", x, y, w, h, jump * (1 - back)); pv_frame_edge(x, y, w, h);
@@ -725,14 +724,13 @@ static void pv_skip_scene(float x, float y, float w, float h, double t, int live
   if (mode) { float ap = pv_ease((lt - 0.6) / 0.3) * (1 - pv_ease((lt - skipT) / 0.22));
     if (ap > 0.001f) { const char *lb = T("Skip intro"); float pw = ui_pill_width(s, lb, "p_skip"), ph = ui_pill_height(s), px = x + w - 10 - pw, py = by - 8 - ph + 4 * (1 - pv_ease((lt - 0.6) / 0.3));
       gfx_opacity_push(ap);
-      if (mode == 1) ui_pill(px, py, pw, s, lb, "p_skip", 0, pv_ease((lt - 0.95) / (skipT - 0.95)), -1); /* Auto: the accent fills it, then it skips */
-      else { ui_pill(px, py, pw, s, lb, "p_skip", 1, -1, -1); /* Show: lit, waiting for OK, then OK pressed */
+      { ui_pill(px, py, pw, s, lb, "p_skip", 1); /* Show: lit, waiting for OK, then OK pressed */
         float press = pv_ease((lt - (skipT - 0.3)) / 0.12) * (1 - pv_ease((lt - (skipT - 0.1)) / 0.15)); if (press > 0) gfx_rrect(px, py, pw, ph, ph / 2, WHITE_A((int)(90 * press))); }
       gfx_opacity_pop(); } }
   gfx_clip_pop(); }
 /* the way chosen changed: the new scene from its start, fading in over the old one (which goes on meanwhile) */
 static void pv_skip(float x, float y, float w, float h, double t, int live) {
-  const char *m = store_get("skipIntro", "auto"); int mode = !strcmp(m, "off") ? 0 : !strcmp(m, "show") ? 2 : 1;
+  const char *m = store_get("skipIntro", "show"); int mode = strcmp(m, "off") ? 2 : 0;
   static int cur = -1, prev = -1; static double curT0, prevT0, at = -10; double now = app_now();
   if (cur < 0) { cur = mode; curT0 = now; } else if (mode != cur) { prev = cur; prevT0 = curT0; cur = mode; curT0 = at = now; }
   float e = pv_ease((now - at) / 0.32);
@@ -740,7 +738,7 @@ static void pv_skip(float x, float y, float w, float h, double t, int live) {
   if (e < 1) gfx_opacity_push(e); pv_skip_scene(x, y, w, h, t, live, cur, curT0); if (e < 1) gfx_opacity_pop(); }
 static void pv_draw(int kind, float x, float y, float w, float h, float a, int live) {
   if (a <= 0.001f || !kind) return; gfx_opacity_push(a); double t = live ? app_now() - pvKindFocusAt[kind] : 0;
-  if (kind == 1) pv_next(x, y, w, h, t + 0.6); /* (the still: the card come in; focused, it counts down from there) */
+  if (kind == 1) pv_next(x, y, w, h, t + 0.6); /* (the still: the card come in; focused, it stays) */
   else pv_skip(x, y, w, h, t, live);
   gfx_opacity_pop(); }
 /* Language: what a TMDB key brings, at a glance. One film as the app shows it without a key (English) and with

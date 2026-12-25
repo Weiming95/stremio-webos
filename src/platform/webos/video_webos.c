@@ -284,7 +284,7 @@ static bool on_event(LSHandle *h, LSMessage *m, void *ctx) {
   else if (strstr(p, "bufferingStart")) { if (S.st == VID_PLAYING || S.st == VID_LOADING) S.st = VID_BUFFERING; if (!hold) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; hold_on(); } }
   if (strstr(p, "bufferingEnd") || strstr(p, "\"playing\"")) rateSwallowed = 0;
   if (strstr(p, "bufferingEnd")) { if (S.st == VID_BUFFERING) S.st = S.pausedByUs ? VID_PAUSED : VID_PLAYING; }
-  if (strstr(p, "\"playing\"")) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; S.playing = 1; S.live = 1; S.st = VID_PLAYING; if (acb || expWin[0]) S.bindWanted |= 2; if (rate != rateOn) rateWant = 1; } /* (a speed asked before this stream ran: sent now, once; the pipeline starts each stream at 1x) */ /* the plane's rectangle again with the stream running */
+  if (strstr(p, "\"playing\"")) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; S.playing = 1; S.live = 1; S.ended = 0; S.st = VID_PLAYING; if (acb || expWin[0]) S.bindWanted |= 2; if (rate != rateOn) rateWant = 1; } /* (a speed asked before this stream ran: sent now, once; the pipeline starts each stream at 1x) */ /* the plane's rectangle again with the stream running */
   if (strstr(p, "\"paused\"")) { S.pos = pos_now(); posAt = SDL_GetTicks() / 1000.0; S.playing = 0; if (S.pausedByUs) S.st = VID_PAUSED; }
   if (strstr(p, "endOfStream")) { S.playing = 0; S.ended = 1; S.st = VID_ENDED; }
   if (strstr(p, "seekDone")) { seekRefusedTries = 0; seekWait = 0; }

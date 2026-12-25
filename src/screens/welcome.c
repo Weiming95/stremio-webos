@@ -283,7 +283,7 @@ static void settings_page(float a, int focus, float usbOn, int about) { /* about
     gfx_opacity_pop(); return; }
   static const struct { const char *l, *d, *v; int sw; } R[6] = { /* (Playback as it is now; sw: 0 the best stream's own state, 1 on, 2 the USB's, 3 a row that opens, 4 off) */
     { "Play the best stream automatically", "Play starts the best stream for this TV and your internet speed", NULL, 0 },
-    { "Play from Home", "OK on a poster starts it at once; hold OK for its page", NULL, 4 }, { "Auto-play next episode", "When an episode ends, the next one starts", NULL, 1 },
+    { "Play from Home", "OK on a poster starts it at once; hold OK for its page", NULL, 4 }, { "Auto-play next episode", "When an episode ends, the next one's card comes back if you closed it", NULL, 1 },
     { "Torrent connections", "TCP only can help on mobile (4G / 5G) routers; a torrent may find fewer peers", "Automatic", 0 }, { "Torrent server", "Torrents download on another computer. This TV only", NULL, 3 },
     { "Cache torrents on USB", "USB drive \xc2\xb7 28 GB free. Faster seeks and less memory used", NULL, 2 } };
   float ry = py + 120;
