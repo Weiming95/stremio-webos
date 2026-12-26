@@ -21,9 +21,9 @@ The last two are in Settings > Player Studio.
 
 ## Install
 
-Build the `.ipk` with `tools/package.sh` (needs the webOS SDK), then install it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop). The TV has to be in Developer Mode.
+Download the `.ipk` from [Releases](https://github.com/Weiming95/stremio-webos/releases) and install it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop). The TV has to be in Developer Mode.
 
-Torrents need `tools/build-engine.sh webos` first, DTS audio needs `tools/build-ffmpeg.sh webos`.
+To build it yourself: `tools/package.sh` (needs the webOS SDK). Torrents need `tools/build-engine.sh webos` first, DTS audio needs `tools/build-ffmpeg.sh webos`.
 
 No Trakt or TMDB keys are included. Add your own in Settings > Keys.
 
